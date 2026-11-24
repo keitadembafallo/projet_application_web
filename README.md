@@ -1,0 +1,108 @@
+# Atelier ML — Projet de fin de module
+
+Master IDIA · Module « Programmation avancée pour la data science » · Année 2026/2027
+
+Application web Python (Streamlit) qui analyse un jeu de données de bout en bout :
+chargement, exploration graphique, prétraitement, entraînement de 11 algorithmes de
+Machine Learning, validation, visualisation des résultats et export.
+
+## Installation et lancement
+
+```powershell
+py -3 -m venv .venv
+.venv\Scripts\activate            # Linux / macOS : source .venv/bin/activate
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+L'application s'ouvre dans le navigateur à l'adresse http://localhost:8501.
+Python 3.10 ou plus récent est requis.
+
+## Fonctionnalités (énoncé → application)
+
+| Fonctionnalité demandée | Où dans l'application |
+|---|---|
+| Interface intuitive : créer, importer, extraire des données | Page **Données** : 6 jeux d'exemple, import CSV/TSV/TXT/Excel/JSON, extraction depuis scikit-learn, OpenML ou une adresse web, génération de données synthétiques, saisie manuelle |
+| Représentation des données | Page **Exploration** : statistiques, histogramme, boîte à moustaches, nuage de points, barres, diagramme circulaire, matrice de nuages, projection ACP, corrélations, valeurs manquantes |
+| Gestion des données | Page **Prétraitement** : valeurs manquantes, doublons, valeurs aberrantes, encodage, normalisation, suppression et conversion de colonnes, historique avec annulation |
+| Algorithmes de Machine Learning | Page **Modélisation** : 11 algorithmes, hyperparamètres réglables |
+| Validation des modèles | Découpage entraînement/test, validation croisée k-fold, comparaison entraînement/test (sur-apprentissage), méthode du coude |
+| Visualisation des résultats | Matrice de confusion, courbe ROC, réel/prédit, résidus, importance des variables, courbe d'apprentissage, groupes ; page **Comparaison** |
+| Exportation des résultats | Page **Export** : données (CSV, Excel), métriques, prédictions, figures (HTML), modèles (.joblib), archive ZIP complète |
+| Documentation et tutoriels | Page **Tutoriels**, ce README, code commenté |
+
+## Algorithmes : implémentation hybride
+
+| Algorithme | Tâche | Codé à la main (NumPy) | scikit-learn |
+|---|---|:-:|:-:|
+| Régression linéaire simple | Régression | ✔ | ✔ |
+| Régression linéaire multiple | Régression | ✔ | ✔ |
+| Régression polynomiale | Régression | ✔ | ✔ |
+| Régression logistique | Classification | ✔ | ✔ |
+| K plus proches voisins | Classification, régression | ✔ | ✔ |
+| Naïf bayésien gaussien | Classification | ✔ | ✔ |
+| K-means | Clustering | ✔ | ✔ |
+| Arbre de décision | Classification, régression | | ✔ |
+| Random Forest | Classification, régression | | ✔ |
+| SVM | Classification, régression | | ✔ |
+| Réseau de neurones (MLP) | Classification, régression | | ✔ |
+
+Les algorithmes manuels sont dans `mlapp/algorithmes/`. Les tests vérifient qu'ils
+retrouvent les résultats de scikit-learn.
+
+## Organisation du code
+
+```
+app.py                  point d'entrée Streamlit (navigation, barre latérale)
+vues/                   une page par fichier (accueil, données, exploration, ...)
+mlapp/
+  algorithmes/          algorithmes codés à la main avec NumPy
+  donnees.py            création, import, extraction des jeux de données
+  pretraitement.py      nettoyage et transformation
+  modeles.py            catalogue des algorithmes, entraînement, prédiction
+  evaluation.py         métriques, validation croisée, méthode du coude
+  graphiques.py         figures Plotly (exploration et résultats)
+  export.py             CSV, Excel, joblib, HTML, archive ZIP, rapport de session
+  interface.py          composants d'interface partagés
+  etat.py               état de session (jeu courant, historique, modèles)
+  tutoriels.py          textes pédagogiques
+datasets/               jeux d'exemple (voir datasets/README.md)
+scripts/                génération des jeux d'exemple
+tests/                  tests automatiques (pytest)
+docs/                   plan Scrum
+```
+
+Les modules de `mlapp/` (sauf `interface.py` et `etat.py`) ne dépendent pas de
+Streamlit : ils s'utilisent et se testent seuls.
+
+## Tests
+
+```powershell
+python -m pytest tests -q
+```
+
+80 tests : équivalence manuel / scikit-learn, lecture de fichiers valides et invalides,
+prétraitement, entraînement et export de chaque algorithme, messages d'erreur.
+
+## Parcours de démonstration (5 minutes)
+
+1. **Données** → exemple « Titanic (à nettoyer) ».
+2. **Exploration** → barres de `survived` découpées selon `sex` ; onglet Valeurs manquantes.
+3. **Prétraitement** → supprimer `deck`, `alive`, `who`, `embark_town`, `class`, `adult_male` ;
+   remplacer les valeurs manquantes par la médiane ; supprimer les doublons ; encoder `sex` et `embarked`.
+4. **Modélisation** → régression logistique manuelle, validation croisée à 5 plis.
+5. **Comparaison** → comparaison automatique des 7 algorithmes de classification.
+6. **Export** → archive ZIP complète.
+
+> `alive` est une copie de la cible `survived` : la laisser dans les variables donne 100 %
+> d'exactitude par fuite de données. C'est un bon exemple à montrer en soutenance.
+
+## Réutiliser un modèle exporté
+
+```python
+import joblib, pandas as pd
+
+paquet = joblib.load("modele.joblib")      # à lancer depuis la racine du projet
+nouvelles = pd.read_csv("nouvelles_donnees.csv")
+print(paquet["modele"].predict(nouvelles[paquet["variables"]]))
+```

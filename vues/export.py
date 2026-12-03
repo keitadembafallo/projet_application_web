@@ -52,8 +52,8 @@ if paquet["encodeur"] is not None:               # classification : retrouver le
 print(predictions)''', language="python")
     st.caption("Un fichier .joblib exécute du code Python à l'ouverture : n'ouvrez que des modèles dont vous connaissez l'origine.")
 
-st.write("**Figures** — fichiers HTML interactifs, lisibles dans tout navigateur. "
-         "Pour une image PNG, utilisez l'appareil photo affiché au survol de chaque graphique.")
+st.write("**Figures** — fichiers HTML interactifs, lisibles dans tout navigateur, même sans Internet.")
+st.caption("Pour enregistrer un graphique en image, survolez-le et cliquez sur l'icône d'appareil photo (PNG).")
 figures = graphiques.figures_resultat(r)
 colonnes = st.columns(4)
 for i, (titre, fig) in enumerate(figures.items()):

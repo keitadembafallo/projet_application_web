@@ -6,22 +6,19 @@ from mlapp import donnees, etat
 from mlapp.modeles import CATALOGUE
 
 st.title("Atelier ML")
-st.write("Analysez un jeu de données de bout en bout : chargement, exploration, nettoyage, "
-         "entraînement de modèles de Machine Learning, évaluation et export des résultats.")
+st.write("Analysez un jeu de données de bout en bout, sans connaissance technique : suivez les 5 étapes. "
+         "Chaque page propose des réglages par défaut ; les choix plus fins sont dans « Options avancées ».")
 
 etapes = [
-    ("vues/donnees.py", ":material/database:", "1. Données", "Créer, importer ou extraire un jeu de données."),
-    ("vues/exploration.py", ":material/bar_chart:", "2. Exploration", "Statistiques et graphiques interactifs."),
-    ("vues/preparation.py", ":material/cleaning_services:", "3. Préparation", "Corriger les données en un clic."),
-    ("vues/modele.py", ":material/model_training:", "4. Modèle", "Prédire une variable ou trouver des groupes."),
-    ("vues/comparaison.py", ":material/leaderboard:", "5. Meilleur modèle", "Essayer toutes les méthodes et garder la meilleure."),
-    ("vues/export.py", ":material/download:", "6. Export", "Télécharger résultats, figures et modèles."),
+    ("vues/donnees.py", ":material/database:", "1. Données", "chargez un jeu de données et vérifiez le type de chaque variable."),
+    ("vues/exploration.py", ":material/bar_chart:", "2. Exploration", "choisissez une ou deux variables : le bon graphique s'affiche, avec une phrase pour le lire."),
+    ("vues/preparation.py", ":material/cleaning_services:", "3. Préparation", "l'application repère les problèmes des données et propose les corrections ; vous validez."),
+    ("vues/modele.py", ":material/model_training:", "4. Modèle", "prédisez une variable ou trouvez des groupes ; « Trouver le meilleur modèle » essaie toutes les méthodes."),
+    ("vues/export.py", ":material/download:", "5. Export", "téléchargez les données préparées, les résultats, les graphiques et les modèles."),
 ]
-colonnes = st.columns(3)
-for i, (page, icone, titre, texte) in enumerate(etapes):
-    with colonnes[i % 3].container(border=True):
-        st.page_link(page, label=f"**{titre}**", icon=icone)
-        st.caption(texte)
+with st.container(border=True):
+    for page, icone, titre, texte in etapes:
+        st.page_link(page, label=f"**{titre}** : {texte}", icon=icone)
 
 st.subheader("Démarrage rapide")
 gauche, droite = st.columns([2, 1])

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from . import types_variables
+from . import pretraitement, types_variables
 
 PROFONDEUR_ANNULATION = 10
 
@@ -62,6 +62,28 @@ def reinitialiser() -> None:
     s.df, s.historique, s.pile = s.df_origine.copy(), [], []
     _synchroniser_types()
     s.version += 1
+
+
+def donnees_pretes() -> bool:
+    """Vrai quand il ne reste aucune correction indispensable (résultat gardé tant que rien ne change)."""
+    s = st.session_state
+    if s.df is None:
+        return False
+    cle_diagnostic = (s.version, s.cible, tuple(s.types.items()))
+    if s.get("_pretes", (None,))[0] != cle_diagnostic:
+        try:
+            pretes = not pretraitement.indispensables(pretraitement.diagnostiquer(s.df, s.types, s.cible))
+        except Exception:  # un diagnostic impossible ne doit pas bloquer la barre latérale
+            pretes = False
+        s["_pretes"] = (cle_diagnostic, pretes)
+    return s["_pretes"][1]
+
+
+def progression() -> list[tuple[str, bool]]:
+    """Étapes du parcours et leur état, pour la barre latérale."""
+    s = st.session_state
+    return [("Données chargées", s.df is not None), ("Données prêtes", donnees_pretes()),
+            ("Au moins un modèle entraîné", bool(s.resultats))]
 
 
 def exiger_donnees():

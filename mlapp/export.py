@@ -11,6 +11,7 @@ from datetime import datetime
 import joblib
 import numpy as np
 import pandas as pd
+from plotly.offline import get_plotlyjs
 
 from . import evaluation
 
@@ -75,8 +76,10 @@ def modele_en_joblib(nom: str, r: dict) -> bytes:
     return tampon.getvalue()
 
 
-def figure_en_html(fig) -> bytes:
-    return fig.to_html(include_plotlyjs="cdn", full_html=True).encode("utf-8")
+def figure_en_html(fig, plotlyjs: str | bool = True) -> bytes:
+    """Page HTML de la figure. Par défaut plotly.js est intégré : le fichier s'ouvre seul, sans Internet.
+    Avec un chemin (ex. "../plotly.min.js"), la page charge plotly.js depuis ce fichier voisin."""
+    return fig.to_html(include_plotlyjs=plotlyjs, full_html=True).encode("utf-8")
 
 
 def rapport_markdown(resultats: dict, nom_dataset: str, historique: list[str]) -> str:
@@ -108,6 +111,7 @@ def archive_complete(resultats: dict, df: pd.DataFrame, nom_dataset: str, histor
     tampon = io.BytesIO()
     with zipfile.ZipFile(tampon, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("donnees_preparees.csv", en_csv(df))
+        archive.writestr("plotly.min.js", get_plotlyjs())  # une seule copie, partagée par toutes les figures
         archive.writestr("rapport.md", rapport_markdown(resultats, nom_dataset, historique))
         if resultats:
             archive.writestr("comparaison_modeles.csv", en_csv(evaluation.tableau_comparatif(resultats)))
@@ -117,5 +121,5 @@ def archive_complete(resultats: dict, df: pd.DataFrame, nom_dataset: str, histor
             archive.writestr(f"{dossier}/fiche.json", json.dumps(fiche(nom, r), ensure_ascii=False, indent=2))
             archive.writestr(f"{dossier}/predictions.csv", en_csv(predictions(r)))
             for titre, fig in figures_par_modele.get(nom, {}).items():
-                archive.writestr(f"{dossier}/figures/{nom_fichier(titre)}.html", figure_en_html(fig))
+                archive.writestr(f"{dossier}/figures/{nom_fichier(titre)}.html", figure_en_html(fig, "../../../plotly.min.js"))
     return tampon.getvalue()

@@ -1,20 +1,38 @@
 """Textes pédagogiques : guide d'utilisation et fiche de chaque algorithme."""
 
 GUIDE = """
-### Parcours type en 6 étapes
+### Le parcours en 5 étapes
+
+La barre latérale montre où vous en êtes : données chargées, données prêtes, modèle entraîné.
+En bas de chaque page, « Étape suivante → » vous emmène plus loin.
 
 1. **Données** — choisissez un jeu d'exemple, importez un fichier (CSV, Excel, JSON), extrayez un jeu
-   depuis scikit-learn, OpenML ou une adresse web, ou créez vos propres données.
-2. **Exploration** — regardez les statistiques, les distributions, les corrélations et les valeurs manquantes.
-3. **Préparation** — l'application repère les problèmes (colonnes inutiles, valeurs manquantes, doublons,
-   valeurs extrêmes, catégories à transformer) et propose une correction pour chacun. Vous validez d'un clic ;
-   un seul « Annuler » défait l'ensemble.
+   depuis scikit-learn, OpenML ou une adresse web, ou créez vos propres données. Vérifiez ensuite le type
+   de chaque variable dans le tableau « Vos variables ».
+2. **Exploration** — choisissez une ou deux variables : l'application affiche le graphique adapté à leur type
+   et une phrase pour le lire. Les autres vues (statistiques, corrélations, ACP, valeurs manquantes…) sont
+   dans le bloc « Autres vues ».
+3. **Préparation** — l'application repère les problèmes (colonnes inutiles, colonne qui recopie la variable à
+   prédire, valeurs manquantes, doublons, valeurs extrêmes, catégories à transformer) et propose une correction
+   pour chacun. Décochez ce que vous refusez, puis appliquez ; un seul « Annuler » défait l'ensemble.
 4. **Modèle** — choisissez « Prédire une variable » ou « Trouver des groupes ». Le type de la variable à prédire
-   décide de la tâche (un nombre : régression ; une catégorie : classification) et seules les méthodes adaptées
-   sont proposées. Les résultats sont expliqués en phrases ; les réglages fins sont dans « Options avancées ».
-5. **Meilleur modèle** — l'application essaie toutes les méthodes adaptées et vous présente la meilleure ;
-   vous pouvez aussi comparer les modèles déjà entraînés.
-6. **Export** — téléchargez les données préparées, les métriques, les prédictions, les figures et les modèles.
+   décide de la tâche et seules les méthodes adaptées sont proposées. Les résultats sont expliqués en phrases.
+   Vous hésitez ? « Trouver le meilleur modèle » essaie toutes les méthodes adaptées et garde la meilleure.
+5. **Export** — téléchargez les données préparées, les résultats, les prédictions, les graphiques et les modèles.
+
+### Les 4 types de variables
+
+Le type d'une variable décide de ce que l'application propose : graphiques, corrections, méthodes.
+Il est deviné automatiquement ; corrigez-le dans la page Données si besoin.
+
+| Type | Ce que c'est | Exemples | Ce que l'application en fait |
+|---|---|---|---|
+| **Nombre** | une quantité mesurable | âge, prix, température | histogramme ; manquants complétés par la médiane ; à prédire : régression |
+| **Catégorie** | des groupes sans ordre | sexe, ville, couleur | barres ; manquants complétés par la valeur la plus fréquente ; transformée en colonnes 0/1 ; à prédire : classification |
+| **Catégorie ordonnée** | des groupes avec un ordre | petit < moyen < grand, classe 1 < 2 < 3 | comme une catégorie, mais codée 0, 1, 2… dans l'ordre |
+| **Identifiant** | une valeur unique par ligne | numéro de passager, nom | ignorée : elle n'aide pas à prédire |
+
+Une colonne de nombres entiers avec 5 valeurs différentes ou moins (0/1, 1 à 5…) est vue comme une catégorie.
 
 ### Quelle tâche choisir ?
 

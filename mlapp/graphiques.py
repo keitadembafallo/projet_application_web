@@ -10,6 +10,7 @@ from sklearn import metrics
 from sklearn.decomposition import PCA
 
 from . import evaluation
+from . import types_variables as tv
 from .modeles import modele_final
 
 COULEURS = px.colors.qualitative.Safe
@@ -67,9 +68,35 @@ def barres(df, colonne, groupe=None, maximum=25):
         compte = df.groupby([colonne, groupe], dropna=False).size().reset_index(name="Effectif").astype({colonne: str, groupe: str})
         fig = px.bar(compte, x=colonne, y="Effectif", color=groupe, barmode="group")
     else:
-        compte = df[colonne].astype(str).value_counts().head(maximum).rename_axis(colonne).reset_index(name="Effectif")
-        fig = px.bar(compte, x=colonne, y="Effectif", text="Effectif")
-    return _style(fig, f"Effectifs de « {colonne} »").update_xaxes(type="category")
+        compte = df[colonne].dropna().astype(str).value_counts()
+        total = compte.sum()
+        compte = compte.head(maximum).rename_axis(colonne).reset_index(name="Effectif")
+        compte["Texte"] = [f"{n} ({round(100 * n / total)} %)" for n in compte["Effectif"]]  # effectif et pourcentage
+        fig = px.bar(compte, x=colonne, y="Effectif", text="Texte")
+    titre = f"Effectifs de « {colonne} »" + (f" selon « {groupe} »" if groupe else "")
+    return _style(fig, titre).update_xaxes(type="category")
+
+
+def genre_exploration(df, colonnes, types) -> str:
+    """Graphique adapté au type d'une ou deux variables (voir la page Exploration)."""
+    nombres = sum((types.get(c) or tv.detecter_type(df[c])) == tv.NOMBRE for c in colonnes)
+    if len(colonnes) == 1:
+        return "Histogramme" if nombres else "Barres"
+    return {2: "Nuage de points", 1: "Boîtes par catégorie", 0: "Barres groupées"}[nombres]
+
+
+def exploration(df, colonnes, types):
+    genre = genre_exploration(df, colonnes, types)
+    if genre == "Histogramme":
+        return histogramme(df, colonnes[0])  # avec la boîte à moustaches au-dessus
+    if genre == "Barres":
+        return barres(df, colonnes[0])
+    if genre == "Nuage de points":
+        return nuage(df, *colonnes)
+    if genre == "Barres groupées":
+        return barres(df, *colonnes)
+    nombre = [c for c in colonnes if (types.get(c) or tv.detecter_type(df[c])) == tv.NOMBRE]
+    return boite(df, nombre, [c for c in colonnes if c not in nombre][0])
 
 
 def camembert(df, colonne, maximum=10):

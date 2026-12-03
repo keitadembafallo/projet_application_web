@@ -235,3 +235,9 @@ def choisir_cible_et_variables(df, prefixe: str):
                                key=etat.cle(f"{prefixe}_variables_{cible}"))
     signaler_texte(df, utilisables, cible)
     return cible, tache, variables
+
+
+def etape_suivante(page: str, titre: str) -> None:
+    """Lien vers l'étape suivante du parcours, en bas d'une page d'étape."""
+    st.divider()
+    st.page_link(page, label=f"Étape suivante → {titre}", icon=":material/arrow_forward:")

@@ -3,7 +3,7 @@
 import pandas as pd
 import streamlit as st
 
-from mlapp import donnees, etat, export
+from mlapp import donnees, etat, export, interface
 from mlapp import types_variables as tv
 
 st.title("Données")
@@ -156,3 +156,4 @@ if df is not None:
         st.dataframe(donnees.resume_colonnes(df), hide_index=True, width="stretch")
     st.download_button("Télécharger en CSV", export.en_csv(df), f"{export.nom_fichier(st.session_state.nom_dataset)}.csv", "text/csv",
                        icon=":material/download:")
+    interface.etape_suivante("vues/exploration.py", "2. Exploration")

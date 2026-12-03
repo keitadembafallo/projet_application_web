@@ -109,3 +109,4 @@ if s.resultats:
     noms = list(s.resultats)
     choisi = st.selectbox("Modèle affiché", noms, index=noms.index(s.dernier_modele) if s.dernier_modele in noms else len(noms) - 1)
     interface.afficher_resultat(choisi, s.resultats[choisi])
+interface.etape_suivante("vues/export.py", "5. Export")

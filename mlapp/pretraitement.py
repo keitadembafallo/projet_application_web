@@ -172,6 +172,14 @@ METHODES_MANQUANTES = {"mediane": "Remplacer par la médiane (valeur du milieu)"
 METHODES_EXTREMES = {"plafonner": "Ramener à la limite (aucune ligne perdue)", "supprimer": "Supprimer les lignes concernées",
                      "rien": "Ne rien faire"}
 _REMPLACEMENT = {"mediane": "la médiane", "moyenne": "la moyenne", "mode": "la valeur la plus fréquente"}
+# Corrections conseillées : les données restent utilisables sans elles. Les autres codes sont indispensables.
+CODES_CONSEILLES = {"extremes", "doublons", "redondance"}
+
+
+def indispensables(recommandations: list) -> list:
+    return [r for r in recommandations if r.code not in CODES_CONSEILLES]
+
+
 SEUIL_EXTREMES = 3.0  # écarts-types autour de la moyenne (règle de SPSS)
 
 

@@ -33,6 +33,17 @@ LECTURE = {
     "Variables": "Les variables en haut sont celles qui comptent le plus dans les prédictions du modèle.",
     "Apprentissage": "Montre l'erreur du modèle à chaque étape de l'apprentissage : la courbe doit descendre puis "
                      "se stabiliser.",
+    # Page Exploration
+    "Histogramme": "Chaque barre compte les lignes dont la valeur tombe dans un intervalle. Au-dessus, la boîte à "
+                   "moustaches résume la distribution : le trait central est la médiane, la boîte contient la moitié "
+                   "des valeurs, les points isolés sont des valeurs extrêmes.",
+    "Barres": "Chaque barre compte les lignes d'une catégorie ; le pourcentage est sa part du total.",
+    "Nuage de points": "Chaque point est une ligne de vos données. Si les points forment une ligne qui monte ou "
+                       "descend, les deux variables sont liées.",
+    "Boîtes par catégorie": "Une boîte par catégorie : le trait central est la médiane, la boîte contient la moitié "
+                            "des valeurs. Des boîtes à des hauteurs différentes montrent que la catégorie compte.",
+    "Barres groupées": "Pour chaque catégorie en abscisse, une barre par catégorie de la seconde variable. "
+                       "Des proportions qui changent d'un groupe à l'autre montrent un lien entre les deux.",
     "Validation croisée": "Le modèle est entraîné et testé plusieurs fois sur des parts différentes des données. "
                           "Des barres de hauteurs proches montrent un résultat stable.",
 }
@@ -43,11 +54,11 @@ def pourcentage(x: float) -> str:
 
 
 def nombre(x: float) -> str:
-    """Nombre lisible en français : 52 300, 3,14, 0,0352."""
+    """Nombre lisible en français : 52 300, 3,14, 80, 0,0352."""
     if abs(x) >= 100:
         return f"{x:,.0f}".replace(",", " ")
     if abs(x) >= 1:
-        return f"{x:.2f}".replace(".", ",")
+        return f"{x:.2f}".rstrip("0").rstrip(".").replace(".", ",")
     return f"{x:.3g}".replace(".", ",")
 
 
@@ -129,3 +140,61 @@ def _groupes(r: dict) -> dict:
     phrases.append(f"{len(tailles)} groupes : " + " ; ".join(
         f"groupe {groupe} : {n} lignes ({pourcentage(n / total)})" for groupe, n in tailles.items()) + ".")
     return {"niveau": niveau, "phrases": phrases, "alertes": []}
+
+
+# ---------------------------------------------------------------- exploration
+def lire_exploration(df: pd.DataFrame, colonnes: list, types: dict) -> str:
+    """Phrase de lecture sous le graphique d'exploration d'une ou deux variables."""
+    nombres = [c for c in colonnes if (types.get(c) or tv.detecter_type(df[c])) == tv.NOMBRE]
+    categories = [c for c in colonnes if c not in nombres]
+    donnees = df[colonnes].dropna()
+    if donnees.empty:
+        return "Aucune ligne n'a de valeur pour ces variables."
+    if len(colonnes) == 1 and nombres:
+        v = donnees[colonnes[0]]
+        phrase = (f"« {colonnes[0]} » va de {nombre(v.min())} à {nombre(v.max())} ; "
+                  f"la moitié des valeurs sont sous {nombre(v.median())}.")
+    elif len(colonnes) == 1:
+        parts = donnees[colonnes[0]].astype(str).value_counts(normalize=True)
+        phrase = (f"{pourcentage(parts.iloc[0])} des lignes sont dans la catégorie « {parts.index[0]} », "
+                  f"la plus fréquente des {len(parts)} catégories de « {colonnes[0]} ».") if len(parts) > 1             else f"Toutes les lignes ont la même valeur : « {parts.index[0]} »."
+    elif len(nombres) == 2:
+        phrase = _lien(donnees, *colonnes)
+    elif len(categories) == 2:
+        phrase = _parts_par_groupe(donnees, *colonnes)
+    else:
+        groupe, valeur = categories[0], nombres[0]
+        medianes = donnees.groupby(donnees[groupe].astype(str))[valeur].median().sort_values()
+        phrase = (f"« {valeur} » est le plus élevé quand « {groupe} » vaut « {medianes.index[-1]} » "
+                  f"(médiane {nombre(medianes.iloc[-1])}) et le plus bas quand il vaut « {medianes.index[0]} » "
+                  f"(médiane {nombre(medianes.iloc[0])}). La médiane est la valeur du milieu : "
+                  "la moitié des lignes sont au-dessus, l'autre moitié en dessous.")
+    manquantes = len(df) - len(donnees)
+    if manquantes:
+        phrase += f" {manquantes} ligne(s) avec une valeur manquante ne sont pas représentées."
+    return phrase
+
+
+def _lien(donnees: pd.DataFrame, x: str, y: str) -> str:
+    """Sens et force du lien entre deux nombres, d'après la corrélation."""
+    r = donnees[x].corr(donnees[y])
+    if pd.isna(r):
+        return f"Impossible de mesurer le lien : « {x} » ou « {y} » ne varie pas."
+    valeur = f"corrélation : {r:.2f}".replace(".", ",")
+    explication = " La corrélation va de −1 à 1 ; plus elle est loin de 0, plus les points suivent une ligne."
+    if abs(r) < 0.3:
+        return f"Pas de lien net entre « {x} » et « {y} » ({valeur})." + explication
+    sens = "augmenter" if r > 0 else "diminuer"
+    force = "fort" if abs(r) >= 0.7 else "modéré"
+    return f"Quand « {x} » augmente, « {y} » a tendance à {sens} : lien {force} ({valeur})." + explication
+
+
+def _parts_par_groupe(donnees: pd.DataFrame, a: str, b: str) -> str:
+    """Comment la catégorie la plus fréquente de b varie selon les groupes de a."""
+    a_texte, b_texte = donnees[a].astype(str), donnees[b].astype(str)
+    frequente = b_texte.value_counts().index[0]
+    parts = pd.crosstab(a_texte, b_texte, normalize="index")[frequente].sort_values()
+    if len(parts) == 1:
+        return f"Toutes les lignes ont « {a} » = « {parts.index[0]} »."
+    return (f"La part de « {b} » = « {frequente} » va de {pourcentage(parts.iloc[0])} (quand « {a} » vaut "
+            f"« {parts.index[0]} ») à {pourcentage(parts.iloc[-1])} (quand « {a} » vaut « {parts.index[-1]} »).")

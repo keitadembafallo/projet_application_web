@@ -12,28 +12,35 @@ etat.initialiser()
 
 navigation = st.navigation({
     "": [st.Page("vues/accueil.py", title="Accueil", icon=":material/home:", default=True)],
-    "Données": [
-        st.Page("vues/donnees.py", title="Données", icon=":material/database:"),
-        st.Page("vues/exploration.py", title="Exploration", icon=":material/bar_chart:"),
-        st.Page("vues/preparation.py", title="Préparation", icon=":material/cleaning_services:"),
-    ],
-    "Modèles": [
-        st.Page("vues/modele.py", title="Modèle", icon=":material/model_training:"),
-        st.Page("vues/comparaison.py", title="Meilleur modèle", icon=":material/leaderboard:"),
-        st.Page("vues/export.py", title="Export", icon=":material/download:"),
+    "Étapes": [
+        st.Page("vues/donnees.py", title="1. Données", icon=":material/database:"),
+        st.Page("vues/exploration.py", title="2. Exploration", icon=":material/bar_chart:"),
+        st.Page("vues/preparation.py", title="3. Préparation", icon=":material/cleaning_services:"),
+        st.Page("vues/modele.py", title="4. Modèle", icon=":material/model_training:"),
+        st.Page("vues/comparaison.py", title="Trouver le meilleur modèle", icon=":material/leaderboard:"),
+        st.Page("vues/export.py", title="5. Export", icon=":material/download:"),
     ],
     "Aide": [st.Page("vues/tutoriels.py", title="Tutoriels", icon=":material/school:")],
 })
 
-with st.sidebar:
+
+def barre_laterale() -> None:
     s = st.session_state
-    st.caption("JEU DE DONNÉES COURANT")
-    if s.df is None:
-        st.write("Aucun")
-    else:
-        st.write(f"**{s.nom_dataset}**")
-        st.caption(f"{len(s.df):,} lignes × {s.df.shape[1]} colonnes · {int(s.df.isna().sum().sum())} valeur(s) manquante(s)".replace(",", " "))
-        st.caption(f"{len(s.historique)} transformation(s) · {len(s.resultats)} modèle(s) entraîné(s)")
+    with st.sidebar:
+        st.caption("JEU DE DONNÉES COURANT")
+        if s.df is None:
+            st.write("Aucun")
+        else:
+            st.write(f"**{s.nom_dataset}**")
+            st.caption(f"{len(s.df):,} lignes × {s.df.shape[1]} colonnes · "
+                       f"{int(s.df.isna().sum().sum())} valeur(s) manquante(s)".replace(",", " "))
+        st.caption("PROGRESSION")
+        for etape, faite in etat.progression():
+            st.markdown(f"✅ {etape}" if faite else f":gray[○ {etape}]")
+
 
 etat.afficher_annonce()
-navigation.run()
+try:
+    navigation.run()
+finally:  # après la page, pour refléter ses changements, même si elle s'arrête tôt (st.stop)
+    barre_laterale()

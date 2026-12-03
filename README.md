@@ -18,18 +18,35 @@ streamlit run app.py
 L'application s'ouvre dans le navigateur à l'adresse http://localhost:8501.
 Python 3.10 ou plus récent est requis.
 
+## Inspiration SPSS
+
+L'application s'adresse à un public sans connaissance technique en Machine Learning. Elle reprend trois principes
+du logiciel SPSS :
+
+1. **Chaque variable a un type** (nombre, catégorie, catégorie ordonnée, identifiant), comme le niveau de mesure
+   de SPSS. Le type décide de ce qui est proposé ensuite : graphiques, corrections, méthodes. L'utilisateur ne voit
+   jamais un choix inadapté.
+2. **Préparation automatique avec recommandations** : l'application diagnostique les problèmes des données et
+   propose des corrections selon des règles fixes ; l'utilisateur les valide.
+3. **Réglages par défaut, options avancées repliées** : chaque page montre l'essentiel ; le reste est dans un bloc
+   « Options avancées », replié, qui n'affiche que des choix valides.
+
+Le parcours suit 5 étapes : **1. Données**, **2. Exploration**, **3. Préparation**, **4. Modèle** (avec « Trouver le
+meilleur modèle »), **5. Export**. La barre latérale montre la progression et chaque page se termine par
+« Étape suivante → ».
+
 ## Fonctionnalités (énoncé → application)
 
 | Fonctionnalité demandée | Où dans l'application |
 |---|---|
 | Interface intuitive : créer, importer, extraire des données | Page **Données** : 6 jeux d'exemple, import CSV/TSV/TXT/Excel/JSON, extraction depuis scikit-learn, OpenML ou une adresse web, génération de données synthétiques, saisie manuelle |
-| Représentation des données | Page **Exploration** : statistiques, histogramme, boîte à moustaches, nuage de points, barres, diagramme circulaire, matrice de nuages, projection ACP, corrélations, valeurs manquantes |
+| Représentation des données | Page **Exploration** : l'utilisateur choisit une ou deux variables, le graphique est choisi selon leur type (histogramme et boîte à moustaches, barres avec pourcentages, nuage de points, boîtes par catégorie, barres groupées) avec une phrase de lecture. « Autres vues » : statistiques, corrélations, matrice de nuages, projection ACP, valeurs manquantes, diagramme circulaire |
 | Gestion des données | Page **Données** : type de chaque variable (nombre, catégorie, catégorie ordonnée, identifiant). Page **Préparation** : diagnostic automatique (colonnes inutiles, fuite de données, colonnes redondantes, doublons, valeurs manquantes, valeurs extrêmes, encodage) avec corrections à valider, options avancées, historique avec annulation |
-| Algorithmes de Machine Learning | Page **Modèle** : la tâche est déduite du type de la variable à prédire, seuls les algorithmes adaptés sont proposés (11 au total), hyperparamètres dans les options avancées. Page **Meilleur modèle** : essaie toutes les méthodes adaptées et garde la meilleure |
+| Algorithmes de Machine Learning | Page **Modèle** : la tâche est déduite du type de la variable à prédire, seuls les algorithmes adaptés sont proposés (11 au total), hyperparamètres dans les options avancées. Page **Trouver le meilleur modèle** : essaie toutes les méthodes adaptées (classées par validation croisée) et garde la meilleure |
 | Validation des modèles | Découpage entraînement/test, validation croisée k-fold, comparaison entraînement/test (sur-apprentissage), méthode du coude |
-| Visualisation des résultats | Matrice de confusion, courbe ROC, réel/prédit, résidus, importance des variables, courbe d'apprentissage, groupes, chacun avec « Comment lire ce graphique » ; explication en phrases (niveau bon / moyen / faible, alertes sur-apprentissage, fuite, classes déséquilibrées) ; page **Meilleur modèle** |
-| Exportation des résultats | Page **Export** : données (CSV, Excel), métriques, prédictions, figures (HTML), modèles (.joblib), archive ZIP complète |
-| Documentation et tutoriels | Page **Tutoriels**, ce README, code commenté |
+| Visualisation des résultats | Matrice de confusion, courbe ROC, réel/prédit, résidus, importance des variables, courbe d'apprentissage, groupes, chacun avec « Comment lire ce graphique » ; explication en phrases (niveau bon / moyen / faible, alertes sur-apprentissage, fuite, classes déséquilibrées) ; comparaison des modèles entraînés |
+| Exportation des résultats | Page **Export** : données (CSV, Excel), métriques, prédictions, figures (HTML autonome, lisible sans Internet ; PNG par l'appareil photo de chaque graphique), modèles (.joblib), archive ZIP complète |
+| Documentation et tutoriels | Page **Tutoriels** (parcours en 5 étapes, types de variables, métriques, fiche de chaque algorithme), ce README, code commenté |
 
 ## Algorithmes : implémentation hybride
 
@@ -54,7 +71,7 @@ retrouvent les résultats de scikit-learn.
 
 ```
 app.py                  point d'entrée Streamlit (navigation, barre latérale)
-vues/                   une page par fichier (accueil, données, exploration, ...)
+vues/                   une page par fichier (accueil, données, exploration, préparation, modèle, ...)
 mlapp/
   algorithmes/          algorithmes codés à la main avec NumPy
   donnees.py            création, import, extraction des jeux de données
@@ -83,22 +100,29 @@ Streamlit : ils s'utilisent et se testent seuls.
 python -m pytest tests -q
 ```
 
-116 tests : équivalence manuel / scikit-learn, lecture de fichiers valides et invalides,
-types de variables, préparation automatique, choix guidé des algorithmes, résultats expliqués, entraînement et export de chaque algorithme, messages d'erreur.
+130 tests : équivalence manuel / scikit-learn, lecture de fichiers valides et invalides,
+types de variables, préparation automatique, choix guidé des algorithmes, résultats expliqués, exploration guidée,
+entraînement et export de chaque algorithme, messages d'erreur, chargement de chaque page (avec `AppTest`)
+et parcours Titanic de bout en bout.
 
 ## Parcours de démonstration (5 minutes)
 
-1. **Données** → exemple « Titanic (à nettoyer) ».
-2. **Exploration** → barres de `survived` découpées selon `sex` ; onglet Valeurs manquantes.
-3. **Préparation** → garder `survived` comme variable à prédire, lire les recommandations
-   (`deck` trop incomplète, `alive` copie de la cible, `class` et `embark_town` redondantes…),
-   puis « Appliquer les corrections ».
-4. **Modèle** → « Prédire une variable », méthode « Régression logistique », « Entraîner » : lire l'encadré d'explication.
-5. **Meilleur modèle** → « Trouver le meilleur modèle », puis « Garder ce modèle ».
-6. **Export** → archive ZIP complète.
+1. **Accueil** → « Titanic (à nettoyer) », « Charger ce jeu d'exemple ». Dans la page **1. Données**, le tableau
+   « Vos variables » montre le type deviné de chaque colonne.
+2. **2. Exploration** → choisir `sex` puis `survived` : barres groupées et la phrase « La part de « survived » = « 0 »
+   va de 26 % (quand « sex » vaut « female ») à 81 % (quand « sex » vaut « male ») ». Essayer aussi `age` seule.
+3. **3. Préparation** → la variable à prédire est `survived`. Lire les recommandations : `alive` **recopie la
+   variable à prédire** (fuite de données, détectée automatiquement), `deck` est trop incomplète, `class` et
+   `embark_town` sont redondantes… Puis « Appliquer les corrections » : la barre latérale coche « Données prêtes ».
+4. **4. Modèle** → « Prédire une variable », méthode « Régression logistique », « Entraîner » : lire l'encadré
+   d'explication. Puis « Je ne sais pas quelle méthode choisir » → la page **Trouver le meilleur modèle** essaie
+   toutes les méthodes ; « Garder ce modèle ».
+5. **5. Export** → archive ZIP complète.
 
-> `alive` est une copie de la cible `survived` : la laisser dans les variables donne 100 %
-> d'exactitude par fuite de données. C'est un bon exemple à montrer en soutenance.
+> `alive` (« yes » / « no ») est une copie de `survived` : utilisée pour prédire, elle donnerait une exactitude
+> presque parfaite, mais fausse (fuite de données). La page Préparation propose de la retirer ; si une telle
+> variable est utilisée malgré tout, l'explication du modèle le signale : « « alive_yes » reproduit la variable
+> à prédire ».
 
 ## Réutiliser un modèle exporté
 

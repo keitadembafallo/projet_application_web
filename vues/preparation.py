@@ -4,7 +4,7 @@ import dataclasses
 
 import streamlit as st
 
-from mlapp import etat, export
+from mlapp import etat, export, interface
 from mlapp import pretraitement as pt
 from mlapp import types_variables as tv
 
@@ -29,9 +29,10 @@ d.metric("Lignes en double", int(df.duplicated().sum()))
 recommandations = pt.diagnostiquer(df, s.types, s.cible)
 cochees = {}
 if not recommandations:
-    st.success("Vos données sont prêtes.", icon=":material/check_circle:")
-    st.page_link("vues/modele.py", label="Passer au modèle", icon=":material/arrow_forward:")
+    st.success("Vos données sont prêtes : passez à l'étape suivante, en bas de la page.", icon=":material/check_circle:")
 else:
+    if not pt.indispensables(recommandations):
+        st.success("Vos données sont prêtes. Quelques améliorations sont encore conseillées :", icon=":material/check_circle:")
     st.subheader("Corrections recommandées")
     for groupe in pt.GROUPES:
         du_groupe = [(i, r) for i, r in enumerate(recommandations) if r.groupe == groupe]
@@ -98,3 +99,4 @@ dr.download_button("Télécharger les données préparées", export.en_csv(df),
 
 st.subheader("Aperçu des données actuelles")
 st.dataframe(df.head(50), width="stretch", height=250)
+interface.etape_suivante("vues/modele.py", "4. Modèle")

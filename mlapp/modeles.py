@@ -216,11 +216,11 @@ def preparer_X(df: pd.DataFrame, variables: list[str]) -> pd.DataFrame:
     non_numeriques = [c for c in variables if not (pd.api.types.is_numeric_dtype(X[c]) or pd.api.types.is_bool_dtype(X[c]))]
     if non_numeriques:
         raise ValueError("Variables non numériques : " + ", ".join(non_numeriques)
-                         + ". Encodez-les dans la page « Prétraitement » ou retirez-les.")
+                         + ". Transformez-les dans la page « Préparation » ou retirez-les.")
     manquantes = [c for c in variables if X[c].isna().any()]
     if manquantes:
         raise ValueError("Valeurs manquantes dans : " + ", ".join(manquantes)
-                         + ". Traitez-les dans la page « Prétraitement ».")
+                         + ". Traitez-les dans la page « Préparation ».")
     return X.astype(float)
 
 

@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import streamlit as st
 
+from . import types_variables
+
 PROFONDEUR_ANNULATION = 10
 
 
 def initialiser() -> None:
     valeurs = {"df": None, "df_origine": None, "nom_dataset": "", "historique": [], "pile": [],
-               "resultats": {}, "cible_suggeree": None, "tache_suggeree": None, "version": 0, "dernier_modele": None}
+               "resultats": {}, "types": {}, "cible": None, "cible_suggeree": None, "tache_suggeree": None, "version": 0, "dernier_modele": None}
     for cle, valeur in valeurs.items():
         st.session_state.setdefault(cle, valeur)
 
@@ -20,7 +22,17 @@ def definir_dataset(df, nom: str, cible: str | None = None, tache: str | None = 
     s.df, s.df_origine, s.nom_dataset = df, df.copy(), nom
     s.historique, s.pile = [], []
     s.cible_suggeree, s.tache_suggeree = cible, tache
+    s.types = types_variables.detecter_types(df)
+    s.cible = cible if cible in df.columns else None
     s.version += 1  # invalide les widgets liés à l'ancien jeu de données
+
+
+def _synchroniser_types() -> None:
+    """Détecte le type des colonnes nouvelles, oublie les disparues, garde les choix de l'utilisateur."""
+    s = st.session_state
+    s.types = {c: s.types.get(c) or types_variables.detecter_type(s.df[c]) for c in s.df.columns}
+    if s.cible not in s.df.columns:
+        s.cible = None
 
 
 def appliquer(nouveau_df, message: str) -> None:
@@ -29,6 +41,7 @@ def appliquer(nouveau_df, message: str) -> None:
     s.pile = (s.pile + [s.df])[-PROFONDEUR_ANNULATION:]
     s.df = nouveau_df
     s.historique = s.historique + [message]
+    _synchroniser_types()
     s.version += 1
 
 
@@ -38,6 +51,7 @@ def annuler() -> bool:
         return False
     s.df = s.pile[-1]
     s.pile, s.historique = s.pile[:-1], s.historique[:-1]
+    _synchroniser_types()
     s.version += 1
     return True
 
@@ -45,6 +59,7 @@ def annuler() -> bool:
 def reinitialiser() -> None:
     s = st.session_state
     s.df, s.historique, s.pile = s.df_origine.copy(), [], []
+    _synchroniser_types()
     s.version += 1
 
 

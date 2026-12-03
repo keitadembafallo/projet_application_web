@@ -6,7 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from . import evaluation, graphiques
-from .modeles import CLASSIFICATION, CLUSTERING, REGRESSION, Algorithme, modele_final, predire
+from .modeles import CLUSTERING, REGRESSION, Algorithme, modele_final, predire
 
 SENS_INVERSE = {"MAE", "MSE", "RMSE", "Inertie", "Davies-Bouldin"}  # plus petit = meilleur
 

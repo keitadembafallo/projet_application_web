@@ -25,16 +25,17 @@ if tache != CLUSTERING:
         st.error("Aucune colonne numérique ne peut servir de cible pour une régression.")
         st.stop()
     cible = st.selectbox("Variable cible (à prédire)", candidates,
-                         index=candidates.index(s.cible_suggeree) if s.cible_suggeree in candidates else len(candidates) - 1,
+                         index=candidates.index(s.cible) if s.cible in candidates else len(candidates) - 1,
                          key=etat.cle(f"cible_{tache}"))
     if tache == CLASSIFICATION and df[cible].nunique() > 20:
         st.warning(f"« {cible} » contient {df[cible].nunique()} valeurs distinctes : s'agit-il plutôt d'une régression ?")
+    s.cible = cible
 disponibles = [c for c in numeriques if c != cible]
 ignorees = [c for c in df.columns if c not in numeriques and c != cible]
 defaut = [c for c in disponibles if not (tache == CLUSTERING and c == s.cible_suggeree)]
 variables = st.multiselect("Variables explicatives", disponibles, default=defaut, key=etat.cle(f"variables_{tache}_{cible}"))
 if ignorees:
-    st.caption(f"Colonnes non numériques non proposées : {', '.join(ignorees)}. Encodez-les dans la page Prétraitement pour les utiliser.")
+    st.caption(f"Colonnes non numériques non proposées : {', '.join(ignorees)}. Transformez-les dans la page Préparation pour les utiliser.")
 
 # -------------------------------------------------------------- 2. algorithme
 st.subheader("2. Algorithme")

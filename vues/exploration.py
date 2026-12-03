@@ -9,7 +9,7 @@ df = etat.exiger_donnees()
 numeriques, categorielles = donnees.colonnes_numeriques(df), donnees.colonnes_categorielles(df)
 # Colonnes utilisables pour colorer : catégories et nombres à peu de valeurs distinctes.
 teintes = [c for c in df.columns if df[c].nunique() <= 12]
-cible = st.session_state.cible_suggeree
+cible = st.session_state.cible
 indice_teinte = teintes.index(cible) + 1 if cible in teintes else 0
 
 onglet_resume, onglet_graphiques, onglet_correlation, onglet_manquantes = st.tabs(
@@ -109,4 +109,4 @@ with onglet_manquantes:
     else:
         st.write(f"**{total}** valeur(s) manquante(s), réparties sur **{int(df.isna().any(axis=1).sum())}** ligne(s).")
         st.plotly_chart(graphiques.manquantes(df), width="stretch")
-        st.page_link("vues/pretraitement.py", label="Traiter les valeurs manquantes", icon=":material/cleaning_services:")
+        st.page_link("vues/preparation.py", label="Traiter les valeurs manquantes", icon=":material/cleaning_services:")

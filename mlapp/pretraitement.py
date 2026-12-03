@@ -6,8 +6,12 @@ message décrit l'opération et alimente l'historique affiché dans l'interface.
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+
 import numpy as np
 import pandas as pd
+
+from . import types_variables as tv
 
 
 def supprimer_colonnes(df, colonnes):
@@ -127,3 +131,259 @@ def convertir_type(df, colonne, type_cible):
     else:
         raise ValueError(f"Type inconnu : {type_cible}")
     return df, f"Conversion de « {colonne} » en {type_cible}"
+
+
+# --------------------------------------------------------------------------
+# Préparation automatique (inspirée de la préparation automatique de SPSS)
+# --------------------------------------------------------------------------
+
+@dataclass
+class Recommandation:
+    """Correction proposée à l'utilisateur, qui la valide ou non."""
+    code: str               # nature du problème (voir GROUPE_PAR_CODE)
+    colonne: str | None
+    message: str            # explication en langage simple
+    action: str             # fonction de ce module à appeler
+    parametres: dict = field(default_factory=dict)
+    cochee_par_defaut: bool = True
+
+    @property
+    def groupe(self) -> str:
+        return GROUPE_PAR_CODE[self.code]
+
+
+GROUPES = ["Colonnes à retirer", "Lignes à retirer", "Valeurs à compléter", "Variables à transformer"]
+GROUPE_PAR_CODE = {
+    "identifiant": GROUPES[0], "constante": GROUPES[0], "trop_manquantes": GROUPES[0], "modalites": GROUPES[0],
+    "fuite": GROUPES[0], "redondance": GROUPES[0], "manuelle": GROUPES[0],
+    "cible_manquante": GROUPES[1], "doublons": GROUPES[1],
+    "manquantes": GROUPES[2],
+    "extremes": GROUPES[3], "encodage": GROUPES[3],
+}
+RAISONS = {"identifiant": "identifiant", "constante": "une seule valeur", "trop_manquantes": "trop de valeurs manquantes",
+           "modalites": "trop de valeurs différentes", "fuite": "copie de la variable à prédire",
+           "redondance": "même information qu'une autre colonne", "manuelle": "à votre demande"}
+
+METHODES_MANQUANTES = {"mediane": "Remplacer par la médiane (valeur du milieu)", "moyenne": "Remplacer par la moyenne",
+                       "mode": "Remplacer par la valeur la plus fréquente", "supprimer_lignes": "Supprimer les lignes concernées"}
+METHODES_EXTREMES = {"plafonner": "Ramener à la limite (aucune ligne perdue)", "supprimer": "Supprimer les lignes concernées",
+                     "rien": "Ne rien faire"}
+_REMPLACEMENT = {"mediane": "la médiane", "moyenne": "la moyenne", "mode": "la valeur la plus fréquente"}
+SEUIL_EXTREMES = 3.0  # écarts-types autour de la moyenne (règle de SPSS)
+
+
+def methodes_manquantes(type_variable: str, numerique: bool) -> list[str]:
+    """Méthodes valides pour compléter une colonne, selon son type. La première est la recommandée."""
+    if type_variable == tv.NOMBRE and numerique:
+        return ["mediane", "moyenne", "supprimer_lignes"]
+    if type_variable == tv.CATEGORIE_ORDONNEE and numerique:
+        return ["mediane", "mode", "supprimer_lignes"]
+    return ["mode", "supprimer_lignes"]
+
+
+def encoder_categories(df, colonnes):
+    """Une colonne 0/1 par groupe, sauf le premier qui sert de référence (toutes les colonnes à 0)."""
+    df = pd.get_dummies(df, columns=colonnes, dtype=int, drop_first=True)
+    return df, f"Encodage de {len(colonnes)} colonne(s) en colonnes 0/1 : {', '.join(colonnes)}"
+
+
+def _une_a_une(a: pd.Series, b: pd.Series) -> bool:
+    """Vrai si chaque valeur de a donne toujours la même valeur de b, et inversement."""
+    paires = pd.DataFrame({"a": a, "b": b}).dropna()
+    n = paires["a"].nunique()
+    return n >= 2 and n == paires["b"].nunique() == len(paires.drop_duplicates())
+
+
+def _meme_information(a: pd.Series, b: pd.Series, type_a: str, type_b: str) -> bool:
+    if type_a == tv.NOMBRE and type_b == tv.NOMBRE:
+        if not (tv.est_numerique(a) and tv.est_numerique(b)):
+            return False
+        correlation = a.corr(b)
+        return pd.notna(correlation) and abs(correlation) >= 0.99
+    return _une_a_une(a, b)
+
+
+def _executer(df, r: Recommandation):
+    """Applique une recommandation ; renvoie (df, message lisible) ou (df, None) si elle ne s'applique plus."""
+    p = r.parametres
+    colonnes = p.get("colonnes", [])
+    if any(c not in df.columns for c in colonnes) or p.get("action") == "rien":
+        return df, None
+    nom = f"« {colonnes[0]} »" if colonnes else ""
+    if r.action == "supprimer_colonnes":
+        return df.drop(columns=colonnes), f"Colonne {', '.join(f'« {c} »' for c in colonnes)} retirée ({RAISONS[r.code]})"
+    if r.action == "supprimer_doublons":
+        nouveau, _ = supprimer_doublons(df)
+        return nouveau, f"{len(df) - len(nouveau)} ligne(s) en double retirée(s)"
+    if r.action == "traiter_manquantes":
+        n = int(df[colonnes].isna().sum().sum())
+        nouveau, _ = traiter_manquantes(df, colonnes, p["strategie"])
+        if p["strategie"] == "supprimer_lignes":
+            return nouveau, f"{len(df) - len(nouveau)} ligne(s) retirée(s) : valeur manquante dans {nom}"
+        return nouveau, f"{nom} : {n} valeur(s) manquante(s) remplacée(s) par {_REMPLACEMENT[p['strategie']]}"
+    if r.action == "traiter_aberrantes":
+        n = int(masque_aberrantes(df[colonnes[0]].dropna(), "zscore", SEUIL_EXTREMES)[0].sum())
+        nouveau, _ = traiter_aberrantes(df, colonnes, "zscore", SEUIL_EXTREMES, p["action"])
+        if p["action"] == "supprimer":
+            return nouveau, f"{len(df) - len(nouveau)} ligne(s) retirée(s) : valeur extrême dans {nom}"
+        return nouveau, f"{nom} : {n} valeur(s) extrême(s) ramenée(s) à la limite"
+    if r.action == "encoder_categories":
+        nouveau, _ = encoder_categories(df, colonnes)
+        return nouveau, f"{nom} transformée en {nouveau.shape[1] - df.shape[1] + 1} colonne(s) 0/1"
+    if r.action == "encoder":
+        nouveau, _ = encoder(df, colonnes, "etiquettes")
+        return nouveau, f"{nom} codée 0, 1, 2… dans l'ordre de ses valeurs"
+    raise ValueError(f"Action inconnue : {r.action}")
+
+
+def appliquer_recommandations(df, types, recommandations):
+    """Applique les recommandations dans l'ordre ; renvoie (df, liste de messages).
+
+    Les doublons sont retirés en premier, sur les données de départ : c'est là qu'ils ont été comptés.
+    """
+    depart, messages = df, []
+    for r in sorted(recommandations, key=lambda r: r.code != "doublons"):
+        df, message = _executer(df, r)
+        if message:
+            messages.append(message)
+    if df.empty:
+        raise ValueError("Ces corrections supprimeraient toutes les lignes : elles n'ont pas été appliquées.")
+    # Mémorise les colonnes déjà traitées pour les valeurs extrêmes : après plafonnement, l'écart-type
+    # diminue et de « nouvelles » valeurs extrêmes apparaîtraient à chaque diagnostic.
+    traitees = set(depart.attrs.get("extremes_traites", [])) | {r.colonne for r in recommandations if r.code == "extremes"}
+    df.attrs["extremes_traites"] = sorted(c for c in traitees if c in df.columns)
+    # La question des doublons a été posée : on ne la repose pas (le plafonnement peut en créer de nouveaux).
+    df.attrs["doublons_verifies"] = True
+    return df, messages
+
+
+def _redondances(df, colonnes, types, nouvelles=None):
+    """Paires (gardée, retirée) de colonnes en correspondance une à une.
+
+    On garde la première, ou celle qui est numérique. Avec ``nouvelles``, seules les paires
+    comprenant au moins une de ces colonnes sont examinées.
+    """
+    retirees, paires = set(), []
+    for i, a in enumerate(colonnes):
+        for b in colonnes[i + 1:]:
+            if a in retirees:
+                break
+            if b in retirees or (types[a] == tv.NOMBRE and types[b] == tv.NOMBRE):
+                continue
+            if nouvelles is not None and a not in nouvelles and b not in nouvelles:
+                continue
+            if _une_a_une(df[a], df[b]):
+                garde, retiree = (b, a) if tv.est_numerique(df[b]) and not tv.est_numerique(df[a]) else (a, b)
+                retirees.add(retiree)
+                paires.append((garde, retiree))
+    return paires
+
+
+def diagnostiquer(df, types, cible=None) -> list[Recommandation]:
+    """Repère les problèmes et propose une correction pour chacun, avec des règles fixes.
+
+    Les règles s'appliquent dans l'ordre ; chacune tient compte des corrections
+    proposées par les précédentes et cochées par défaut (on les simule sur une copie).
+    """
+    types = {c: types.get(c) or tv.detecter_type(df[c]) for c in df.columns}
+    cible = cible if cible in df.columns else None
+    recommandations, sim = [], df
+
+    def ajouter(r: Recommandation, simuler=True):
+        nonlocal sim
+        recommandations.append(r)
+        if simuler and r.cochee_par_defaut:
+            sim, _ = _executer(sim, r)
+
+    # 8 (préparée ici) : doublons comptés sur les données de départ uniquement, et retirés en premier.
+    # Un doublon créé ensuite par le plafonnement des valeurs extrêmes n'est donc jamais proposé.
+    doublons = None
+    n = 0 if df.attrs.get("doublons_verifies") else int(df.duplicated().sum())
+    if n:
+        peu = n <= 0.05 * len(df)
+        message = (f"{n} ligne(s) en double : les garder donnerait trop de poids à ces lignes." if peu else
+                   f"{n} lignes identiques : ce sont peut-être des cas réels différents (par exemple deux passagers "
+                   "au même profil). Cochez pour les retirer.")
+        doublons = Recommandation("doublons", None, message, "supprimer_doublons", cochee_par_defaut=peu)
+        if peu:
+            sim, _ = supprimer_doublons(sim)
+
+    def retirer(code, colonne, message):
+        ajouter(Recommandation(code, colonne, message, "supprimer_colonnes", {"colonnes": [colonne]}))
+
+    def explicatives():
+        return [c for c in sim.columns if c != cible]
+
+    # 1 à 4 : colonnes inutilisables
+    for c in explicatives():
+        if types[c] == tv.IDENTIFIANT:
+            retirer("identifiant", c, f"« {c} » est un identifiant : il n'aide pas à prédire.")
+    for c in explicatives():
+        if sim[c].nunique() <= 1:
+            retirer("constante", c, f"« {c} » n'a qu'une seule valeur : elle n'apporte aucune information.")
+    for c in explicatives():
+        part = sim[c].isna().mean()
+        if part > 0.5:
+            retirer("trop_manquantes", c, f"« {c} » a {round(part * 100)} % de valeurs manquantes : elle est trop incomplète pour être utile.")
+    for c in explicatives():
+        n = sim[c].nunique()
+        if types[c] == tv.CATEGORIE and len(sim) > 20 and (n > 20 or n > 0.5 * len(sim)):
+            retirer("modalites", c, f"« {c} » compte {n} valeurs différentes : trop pour former des groupes utiles.")
+
+    # 5 : fuite de données
+    if cible is not None:
+        for c in explicatives():
+            if _meme_information(sim[c], sim[cible], types[c], types[cible]):
+                retirer("fuite", c, f"« {c} » reproduit exactement la variable à prédire : la garder fausserait les résultats.")
+
+    # 6 : colonnes redondantes (on garde la première, ou celle qui est numérique)
+    for garde, retiree in _redondances(sim, explicatives(), types):
+        retirer("redondance", retiree, f"« {retiree} » donne la même information que « {garde} » : une seule suffit.")
+
+    # 7 et 8 : lignes
+    if cible is not None and sim[cible].isna().any():
+        n = int(sim[cible].isna().sum())
+        ajouter(Recommandation("cible_manquante", cible, f"{n} ligne(s) sans valeur pour « {cible} » : on ne peut pas apprendre "
+                               "sur ces lignes.", "traiter_manquantes", {"colonnes": [cible], "strategie": "supprimer_lignes"}))
+    if doublons:
+        ajouter(doublons, simuler=False)  # déjà simulé au départ
+
+    # 9 : valeurs manquantes restantes, selon le type
+    for c in explicatives():
+        n = int(sim[c].isna().sum())
+        if n:
+            methode = methodes_manquantes(types[c], tv.est_numerique(sim[c]))[0]
+            ajouter(Recommandation("manquantes", c, f"« {c} » : {n} valeur(s) manquante(s), à remplacer par {_REMPLACEMENT[methode]}.",
+                                   "traiter_manquantes", {"colonnes": [c], "strategie": methode}))
+
+    # 10 : valeurs extrêmes (nombres uniquement), plafonnées à 3 écarts-types de la moyenne
+    for c in explicatives():
+        if types[c] != tv.NOMBRE or not tv.est_numerique(sim[c]) or c in df.attrs.get("extremes_traites", []):
+            continue
+        n = int(masque_aberrantes(sim[c].dropna(), "zscore", SEUIL_EXTREMES)[0].sum())
+        if n:
+            ajouter(Recommandation("extremes", c, f"« {c} » : {n} valeur(s) extrême(s), très loin des autres, à ramener à "
+                                   "une limite raisonnable.", "traiter_aberrantes", {"colonnes": [c], "action": "plafonner"}))
+
+    # 11 : encodage des catégories pour que les algorithmes puissent les utiliser
+    for c in explicatives():
+        valeurs = sim[c].dropna()
+        if types[c] == tv.CATEGORIE and (not tv.est_numerique(sim[c]) or valeurs.nunique() > 2):
+            groupes = sorted(valeurs.astype(str).unique())
+            ajouter(Recommandation("encodage", c, f"« {c} » ({len(groupes)} groupes) : à transformer en colonnes 0/1, une par "
+                                   f"groupe ; « {groupes[0]} » sert de référence (toutes les colonnes à 0).",
+                                   "encoder_categories", {"colonnes": [c]}))
+        elif types[c] == tv.CATEGORIE_ORDONNEE and not tv.est_numerique(sim[c]):
+            ordre = sorted(valeurs.astype(str).unique())
+            apercu = " < ".join(ordre[:5]) + (" < …" if len(ordre) > 5 else "")
+            ajouter(Recommandation("encodage", c, f"« {c} » : à coder 0, 1, 2… dans l'ordre {apercu}.",
+                                   "encoder", {"colonnes": [c], "methode": "etiquettes"}))
+
+    # 6 bis : les nouvelles colonnes 0/1 peuvent se recouper (Titanic : adult_male_True et who_man).
+    nouvelles = [c for c in explicatives() if c not in df.columns]
+    if nouvelles:
+        types.update({c: tv.detecter_type(sim[c]) for c in nouvelles})
+        for garde, retiree in _redondances(sim, explicatives(), types, set(nouvelles)):
+            retirer("redondance", retiree, f"Une fois transformée, « {retiree} » donne la même information que « {garde} » : "
+                                           "une seule suffit.")
+    return recommandations

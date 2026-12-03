@@ -6,8 +6,9 @@ GUIDE = """
 1. **Données** — choisissez un jeu d'exemple, importez un fichier (CSV, Excel, JSON), extrayez un jeu
    depuis scikit-learn, OpenML ou une adresse web, ou créez vos propres données.
 2. **Exploration** — regardez les statistiques, les distributions, les corrélations et les valeurs manquantes.
-3. **Prétraitement** — traitez les valeurs manquantes, les doublons et les valeurs aberrantes, encodez les
-   variables catégorielles, normalisez si besoin. Chaque opération est inscrite dans l'historique et peut être annulée.
+3. **Préparation** — l'application repère les problèmes (colonnes inutiles, valeurs manquantes, doublons,
+   valeurs extrêmes, catégories à transformer) et propose une correction pour chacun. Vous validez d'un clic ;
+   un seul « Annuler » défait l'ensemble.
 4. **Modélisation** — choisissez la tâche (régression, classification, clustering), la cible, les variables,
    l'algorithme et ses hyperparamètres, puis lancez l'entraînement.
 5. **Comparaison** — comparez tous les modèles entraînés, ou lancez la comparaison automatique.

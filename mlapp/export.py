@@ -80,9 +80,9 @@ def figure_en_html(fig) -> bytes:
 
 
 def rapport_markdown(resultats: dict, nom_dataset: str, historique: list[str]) -> str:
-    """Compte rendu texte de la session : données, prétraitement, modèles, métriques."""
+    """Compte rendu texte de la session : données, préparation, modèles, métriques."""
     lignes = [f"# Rapport d'analyse — {nom_dataset or 'jeu de données'}", "",
-              f"Généré le {datetime.now():%d/%m/%Y à %H:%M}.", "", "## Prétraitement appliqué", ""]
+              f"Généré le {datetime.now():%d/%m/%Y à %H:%M}.", "", "## Préparation appliquée", ""]
     lignes += [f"{i}. {etape}" for i, etape in enumerate(historique, 1)] or ["Aucune transformation."]
     lignes += ["", "## Modèles entraînés", ""]
     for nom, r in resultats.items():

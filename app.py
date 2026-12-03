@@ -15,7 +15,7 @@ navigation = st.navigation({
     "Données": [
         st.Page("vues/donnees.py", title="Données", icon=":material/database:"),
         st.Page("vues/exploration.py", title="Exploration", icon=":material/bar_chart:"),
-        st.Page("vues/pretraitement.py", title="Prétraitement", icon=":material/cleaning_services:"),
+        st.Page("vues/preparation.py", title="Préparation", icon=":material/cleaning_services:"),
     ],
     "Modèles": [
         st.Page("vues/modelisation.py", title="Modélisation", icon=":material/model_training:"),

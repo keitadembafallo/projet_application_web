@@ -3,7 +3,7 @@
 Master IDIA · Module « Programmation avancée pour la data science » · Année 2026/2027
 
 Application web Python (Streamlit) qui analyse un jeu de données de bout en bout :
-chargement, exploration graphique, prétraitement, entraînement de 11 algorithmes de
+chargement, exploration graphique, préparation automatique des données, entraînement de 11 algorithmes de
 Machine Learning, validation, visualisation des résultats et export.
 
 ## Installation et lancement
@@ -24,7 +24,7 @@ Python 3.10 ou plus récent est requis.
 |---|---|
 | Interface intuitive : créer, importer, extraire des données | Page **Données** : 6 jeux d'exemple, import CSV/TSV/TXT/Excel/JSON, extraction depuis scikit-learn, OpenML ou une adresse web, génération de données synthétiques, saisie manuelle |
 | Représentation des données | Page **Exploration** : statistiques, histogramme, boîte à moustaches, nuage de points, barres, diagramme circulaire, matrice de nuages, projection ACP, corrélations, valeurs manquantes |
-| Gestion des données | Page **Prétraitement** : valeurs manquantes, doublons, valeurs aberrantes, encodage, normalisation, suppression et conversion de colonnes, historique avec annulation |
+| Gestion des données | Page **Données** : type de chaque variable (nombre, catégorie, catégorie ordonnée, identifiant). Page **Préparation** : diagnostic automatique (colonnes inutiles, fuite de données, colonnes redondantes, doublons, valeurs manquantes, valeurs extrêmes, encodage) avec corrections à valider, options avancées, historique avec annulation |
 | Algorithmes de Machine Learning | Page **Modélisation** : 11 algorithmes, hyperparamètres réglables |
 | Validation des modèles | Découpage entraînement/test, validation croisée k-fold, comparaison entraînement/test (sur-apprentissage), méthode du coude |
 | Visualisation des résultats | Matrice de confusion, courbe ROC, réel/prédit, résidus, importance des variables, courbe d'apprentissage, groupes ; page **Comparaison** |
@@ -58,7 +58,8 @@ vues/                   une page par fichier (accueil, données, exploration, ..
 mlapp/
   algorithmes/          algorithmes codés à la main avec NumPy
   donnees.py            création, import, extraction des jeux de données
-  pretraitement.py      nettoyage et transformation
+  types_variables.py    type de chaque variable (détection automatique)
+  pretraitement.py      nettoyage, diagnostic et préparation automatique
   modeles.py            catalogue des algorithmes, entraînement, prédiction
   evaluation.py         métriques, validation croisée, méthode du coude
   graphiques.py         figures Plotly (exploration et résultats)
@@ -81,15 +82,16 @@ Streamlit : ils s'utilisent et se testent seuls.
 python -m pytest tests -q
 ```
 
-80 tests : équivalence manuel / scikit-learn, lecture de fichiers valides et invalides,
-prétraitement, entraînement et export de chaque algorithme, messages d'erreur.
+97 tests : équivalence manuel / scikit-learn, lecture de fichiers valides et invalides,
+types de variables, préparation automatique, entraînement et export de chaque algorithme, messages d'erreur.
 
 ## Parcours de démonstration (5 minutes)
 
 1. **Données** → exemple « Titanic (à nettoyer) ».
 2. **Exploration** → barres de `survived` découpées selon `sex` ; onglet Valeurs manquantes.
-3. **Prétraitement** → supprimer `deck`, `alive`, `who`, `embark_town`, `class`, `adult_male` ;
-   remplacer les valeurs manquantes par la médiane ; supprimer les doublons ; encoder `sex` et `embarked`.
+3. **Préparation** → garder `survived` comme variable à prédire, lire les recommandations
+   (`deck` trop incomplète, `alive` copie de la cible, `class` et `embark_town` redondantes…),
+   puis « Appliquer les corrections ».
 4. **Modélisation** → régression logistique manuelle, validation croisée à 5 plis.
 5. **Comparaison** → comparaison automatique des 7 algorithmes de classification.
 6. **Export** → archive ZIP complète.

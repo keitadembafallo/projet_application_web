@@ -15,7 +15,7 @@ with st.expander("Comparaison automatique : entraîner tous les algorithmes d'un
     taches = [CLASSIFICATION, REGRESSION]
     tache = c1.selectbox("Tâche", taches, index=taches.index(s.tache_suggeree) if s.tache_suggeree in taches else 0, key=etat.cle("auto_tache"))
     candidates = list(df.columns) if tache == CLASSIFICATION else donnees.colonnes_numeriques(df)
-    cible = c2.selectbox("Variable cible", candidates, index=candidates.index(s.cible_suggeree) if s.cible_suggeree in candidates else len(candidates) - 1,
+    cible = c2.selectbox("Variable cible", candidates, index=candidates.index(s.cible) if s.cible in candidates else len(candidates) - 1,
                          key=etat.cle(f"auto_cible_{tache}")) if candidates else None
     plis = c3.selectbox("Validation croisée", [0, 3, 5], index=0, format_func=lambda k: "Aucune (plus rapide)" if k == 0 else f"{k} plis")
     variables = st.multiselect("Variables explicatives", [c for c in numeriques if c != cible],

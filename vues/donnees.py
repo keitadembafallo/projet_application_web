@@ -4,6 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from mlapp import donnees, etat, export
+from mlapp import types_variables as tv
 
 st.title("Données")
 st.write("Chargez le jeu de données à analyser. Il remplacera le jeu courant.")
@@ -112,6 +113,43 @@ if df is not None:
     b.metric("Colonnes", df.shape[1])
     c.metric("Valeurs manquantes", int(df.isna().sum().sum()))
     d.metric("Lignes en double", int(df.duplicated().sum()))
+
+    st.subheader("Vos variables")
+    st.caption("Vérifiez le type de chaque variable : il décide de ce que l'application vous proposera ensuite. " + tv.AIDE)
+    alerte = st.session_state.pop("_alerte_types", None)
+    if alerte:
+        st.warning(alerte, icon=":material/warning:")
+    types = st.session_state.types
+    tableau = pd.DataFrame({
+        "Nom": df.columns,
+        "Type": [tv.LIBELLES[types.get(c) or tv.detecter_type(df[c])] for c in df.columns],
+        "Valeurs manquantes": df.isna().sum().values,
+        "Exemple de valeurs": [", ".join(str(v) for v in df[c].dropna().unique()[:4]) for c in df.columns],
+    })
+    edite = st.data_editor(
+        tableau, hide_index=True, width="stretch", key=etat.cle("types"),
+        disabled=["Nom", "Valeurs manquantes", "Exemple de valeurs"],
+        column_config={"Type": st.column_config.SelectboxColumn("Type", options=list(tv.LIBELLES.values()), required=True,
+                                                                help="Cliquez pour changer le type de la variable.")})
+    par_libelle = {libelle: code for code, libelle in tv.LIBELLES.items()}
+    choisis = {nom: par_libelle[libelle] for nom, libelle in zip(edite["Nom"], edite["Type"])}
+    a_convertir = [c for c, t in choisis.items() if t == tv.NOMBRE and types.get(c) != tv.NOMBRE and not tv.est_numerique(df[c])]
+    st.session_state.types = {**types, **choisis}
+    if a_convertir:
+        converti, perdues = df.copy(), 0
+        for c in a_convertir:
+            avant = int(converti[c].isna().sum())
+            converti[c] = converti[c].astype(int) if converti[c].dtype == bool else pd.to_numeric(converti[c], errors="coerce")
+            perdues += int(converti[c].isna().sum()) - avant
+        etat.appliquer(converti, f"Conversion en nombre : {', '.join(a_convertir)}")
+        if perdues:
+            st.session_state["_alerte_types"] = (f"{perdues} valeur(s) de {', '.join(a_convertir)} ne sont pas des nombres : "
+                                                 "elles sont devenues manquantes.")
+        else:
+            etat.annoncer(f"{', '.join(a_convertir)} converti(e) en nombre.")
+        st.rerun()
+
+    st.subheader("Aperçu")
     st.dataframe(df.head(100), width="stretch", height=280)
     st.caption("Aperçu des 100 premières lignes.")
     with st.expander("Description des colonnes"):

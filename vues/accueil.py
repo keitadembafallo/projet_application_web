@@ -13,8 +13,8 @@ etapes = [
     ("vues/donnees.py", ":material/database:", "1. Données", "Créer, importer ou extraire un jeu de données."),
     ("vues/exploration.py", ":material/bar_chart:", "2. Exploration", "Statistiques et graphiques interactifs."),
     ("vues/preparation.py", ":material/cleaning_services:", "3. Préparation", "Corriger les données en un clic."),
-    ("vues/modelisation.py", ":material/model_training:", "4. Modélisation", "Entraîner et évaluer un algorithme."),
-    ("vues/comparaison.py", ":material/leaderboard:", "5. Comparaison", "Classer les modèles entraînés."),
+    ("vues/modele.py", ":material/model_training:", "4. Modèle", "Prédire une variable ou trouver des groupes."),
+    ("vues/comparaison.py", ":material/leaderboard:", "5. Meilleur modèle", "Essayer toutes les méthodes et garder la meilleure."),
     ("vues/export.py", ":material/download:", "6. Export", "Télécharger résultats, figures et modèles."),
 ]
 colonnes = st.columns(3)

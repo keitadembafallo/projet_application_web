@@ -11,7 +11,7 @@ PROFONDEUR_ANNULATION = 10
 
 def initialiser() -> None:
     valeurs = {"df": None, "df_origine": None, "nom_dataset": "", "historique": [], "pile": [],
-               "resultats": {}, "types": {}, "cible": None, "cible_suggeree": None, "tache_suggeree": None, "version": 0, "dernier_modele": None}
+               "resultats": {}, "types": {}, "cible": None, "cible_suggeree": None, "tache_suggeree": None, "version": 0, "dernier_modele": None, "recherche": None}
     for cle, valeur in valeurs.items():
         st.session_state.setdefault(cle, valeur)
 
@@ -24,6 +24,7 @@ def definir_dataset(df, nom: str, cible: str | None = None, tache: str | None = 
     s.cible_suggeree, s.tache_suggeree = cible, tache
     s.types = types_variables.detecter_types(df)
     s.cible = cible if cible in df.columns else None
+    s.recherche = None  # « meilleur modèle » calculé sur l'ancien jeu
     s.version += 1  # invalide les widgets liés à l'ancien jeu de données
 
 

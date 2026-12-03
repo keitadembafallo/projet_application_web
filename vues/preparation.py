@@ -30,7 +30,7 @@ recommandations = pt.diagnostiquer(df, s.types, s.cible)
 cochees = {}
 if not recommandations:
     st.success("Vos données sont prêtes.", icon=":material/check_circle:")
-    st.page_link("vues/modelisation.py", label="Passer à la modélisation", icon=":material/arrow_forward:")
+    st.page_link("vues/modele.py", label="Passer au modèle", icon=":material/arrow_forward:")
 else:
     st.subheader("Corrections recommandées")
     for groupe in pt.GROUPES:

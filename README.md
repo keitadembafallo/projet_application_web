@@ -25,9 +25,9 @@ Python 3.10 ou plus récent est requis.
 | Interface intuitive : créer, importer, extraire des données | Page **Données** : 6 jeux d'exemple, import CSV/TSV/TXT/Excel/JSON, extraction depuis scikit-learn, OpenML ou une adresse web, génération de données synthétiques, saisie manuelle |
 | Représentation des données | Page **Exploration** : statistiques, histogramme, boîte à moustaches, nuage de points, barres, diagramme circulaire, matrice de nuages, projection ACP, corrélations, valeurs manquantes |
 | Gestion des données | Page **Données** : type de chaque variable (nombre, catégorie, catégorie ordonnée, identifiant). Page **Préparation** : diagnostic automatique (colonnes inutiles, fuite de données, colonnes redondantes, doublons, valeurs manquantes, valeurs extrêmes, encodage) avec corrections à valider, options avancées, historique avec annulation |
-| Algorithmes de Machine Learning | Page **Modélisation** : 11 algorithmes, hyperparamètres réglables |
+| Algorithmes de Machine Learning | Page **Modèle** : la tâche est déduite du type de la variable à prédire, seuls les algorithmes adaptés sont proposés (11 au total), hyperparamètres dans les options avancées. Page **Meilleur modèle** : essaie toutes les méthodes adaptées et garde la meilleure |
 | Validation des modèles | Découpage entraînement/test, validation croisée k-fold, comparaison entraînement/test (sur-apprentissage), méthode du coude |
-| Visualisation des résultats | Matrice de confusion, courbe ROC, réel/prédit, résidus, importance des variables, courbe d'apprentissage, groupes ; page **Comparaison** |
+| Visualisation des résultats | Matrice de confusion, courbe ROC, réel/prédit, résidus, importance des variables, courbe d'apprentissage, groupes, chacun avec « Comment lire ce graphique » ; explication en phrases (niveau bon / moyen / faible, alertes sur-apprentissage, fuite, classes déséquilibrées) ; page **Meilleur modèle** |
 | Exportation des résultats | Page **Export** : données (CSV, Excel), métriques, prédictions, figures (HTML), modèles (.joblib), archive ZIP complète |
 | Documentation et tutoriels | Page **Tutoriels**, ce README, code commenté |
 
@@ -61,6 +61,7 @@ mlapp/
   types_variables.py    type de chaque variable (détection automatique)
   pretraitement.py      nettoyage, diagnostic et préparation automatique
   modeles.py            catalogue des algorithmes, entraînement, prédiction
+  interpretation.py     résultats expliqués en phrases simples
   evaluation.py         métriques, validation croisée, méthode du coude
   graphiques.py         figures Plotly (exploration et résultats)
   export.py             CSV, Excel, joblib, HTML, archive ZIP, rapport de session
@@ -82,8 +83,8 @@ Streamlit : ils s'utilisent et se testent seuls.
 python -m pytest tests -q
 ```
 
-97 tests : équivalence manuel / scikit-learn, lecture de fichiers valides et invalides,
-types de variables, préparation automatique, entraînement et export de chaque algorithme, messages d'erreur.
+116 tests : équivalence manuel / scikit-learn, lecture de fichiers valides et invalides,
+types de variables, préparation automatique, choix guidé des algorithmes, résultats expliqués, entraînement et export de chaque algorithme, messages d'erreur.
 
 ## Parcours de démonstration (5 minutes)
 
@@ -92,8 +93,8 @@ types de variables, préparation automatique, entraînement et export de chaque 
 3. **Préparation** → garder `survived` comme variable à prédire, lire les recommandations
    (`deck` trop incomplète, `alive` copie de la cible, `class` et `embark_town` redondantes…),
    puis « Appliquer les corrections ».
-4. **Modélisation** → régression logistique manuelle, validation croisée à 5 plis.
-5. **Comparaison** → comparaison automatique des 7 algorithmes de classification.
+4. **Modèle** → « Prédire une variable », méthode « Régression logistique », « Entraîner » : lire l'encadré d'explication.
+5. **Meilleur modèle** → « Trouver le meilleur modèle », puis « Garder ce modèle ».
 6. **Export** → archive ZIP complète.
 
 > `alive` est une copie de la cible `survived` : la laisser dans les variables donne 100 %

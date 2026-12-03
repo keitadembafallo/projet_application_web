@@ -9,9 +9,11 @@ GUIDE = """
 3. **Préparation** — l'application repère les problèmes (colonnes inutiles, valeurs manquantes, doublons,
    valeurs extrêmes, catégories à transformer) et propose une correction pour chacun. Vous validez d'un clic ;
    un seul « Annuler » défait l'ensemble.
-4. **Modélisation** — choisissez la tâche (régression, classification, clustering), la cible, les variables,
-   l'algorithme et ses hyperparamètres, puis lancez l'entraînement.
-5. **Comparaison** — comparez tous les modèles entraînés, ou lancez la comparaison automatique.
+4. **Modèle** — choisissez « Prédire une variable » ou « Trouver des groupes ». Le type de la variable à prédire
+   décide de la tâche (un nombre : régression ; une catégorie : classification) et seules les méthodes adaptées
+   sont proposées. Les résultats sont expliqués en phrases ; les réglages fins sont dans « Options avancées ».
+5. **Meilleur modèle** — l'application essaie toutes les méthodes adaptées et vous présente la meilleure ;
+   vous pouvez aussi comparer les modèles déjà entraînés.
 6. **Export** — téléchargez les données préparées, les métriques, les prédictions, les figures et les modèles.
 
 ### Quelle tâche choisir ?
@@ -41,7 +43,7 @@ part de vraies. *Rappel* : parmi les vrais cas d'une classe, part retrouvée. *F
 - **Validation croisée** : un seul découpage entraînement/test peut être chanceux. La validation croisée à k plis
   répète l'évaluation k fois et donne une moyenne et un écart-type.
 - **Standardisation** : KNN, SVM, K-means, régression logistique et réseaux de neurones sont sensibles à l'échelle
-  des variables. L'option « Standardiser » de la page Modélisation est ajustée sur le seul jeu d'entraînement,
+  des variables. L'option « Standardiser » de la page Modèle (options avancées) est ajustée sur le seul jeu d'entraînement,
   ce qui évite toute fuite d'information vers le jeu de test.
 """
 

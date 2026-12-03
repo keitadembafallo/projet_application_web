@@ -107,3 +107,12 @@ def test_categorie_ordonnee_codee_dans_l_ordre():
     types = {"taille": tv.CATEGORIE_ORDONNEE, "y": tv.CATEGORIE}
     prepare, _ = pt.appliquer_recommandations(df, types, pt.diagnostiquer(df, types, "y"))
     assert prepare["taille"].tolist()[:3] == [1, 0, 2]  # ordre alphabétique : grand < moyen < petit
+
+
+def test_plafonnement_garde_les_entiers():
+    df = pd.read_csv(DATASETS / "raw/titanic.csv")
+    prepare, _ = pt.traiter_aberrantes(df, ["sibsp", "parch", "fare"], "zscore", 3.0, "plafonner")
+    for colonne in ("sibsp", "parch"):
+        assert prepare[colonne].max() < df[colonne].max()
+        assert (prepare[colonne] == prepare[colonne].round()).all()
+    assert not (prepare["fare"] == prepare["fare"].round()).all()  # des réels restent plafonnés à la limite exacte

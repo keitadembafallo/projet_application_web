@@ -1,56 +1,27 @@
-"""Page Comparaison : classement des modèles et comparaison automatique."""
+"""Page Meilleur modèle : essayer toutes les méthodes adaptées, garder la meilleure, comparer les modèles entraînés."""
 
 import streamlit as st
 
-from mlapp import donnees, etat, evaluation, graphiques, interface, modeles
+from mlapp import etat, evaluation, graphiques, interface
 from mlapp.modeles import CLASSIFICATION, CLUSTERING, REGRESSION
 
-st.title("Comparaison des modèles")
+st.title("Trouver le meilleur modèle")
 df = etat.exiger_donnees()
 s = st.session_state
+st.write("L'application essaie toutes les méthodes adaptées à vos données, avec leurs réglages par défaut, "
+         "et vous présente la meilleure.")
 
-with st.expander("Comparaison automatique : entraîner tous les algorithmes d'une tâche", expanded=not s.resultats or bool(s.get("_bilan_auto"))):
-    numeriques = [c for c in df.columns if c in donnees.colonnes_numeriques(df) or df[c].dtype == bool]
-    c1, c2, c3 = st.columns(3)
-    taches = [CLASSIFICATION, REGRESSION]
-    tache = c1.selectbox("Tâche", taches, index=taches.index(s.tache_suggeree) if s.tache_suggeree in taches else 0, key=etat.cle("auto_tache"))
-    candidates = list(df.columns) if tache == CLASSIFICATION else donnees.colonnes_numeriques(df)
-    cible = c2.selectbox("Variable cible", candidates, index=candidates.index(s.cible) if s.cible in candidates else len(candidates) - 1,
-                         key=etat.cle(f"auto_cible_{tache}")) if candidates else None
-    plis = c3.selectbox("Validation croisée", [0, 3, 5], index=0, format_func=lambda k: "Aucune (plus rapide)" if k == 0 else f"{k} plis")
-    variables = st.multiselect("Variables explicatives", [c for c in numeriques if c != cible],
-                               default=[c for c in numeriques if c != cible], key=etat.cle(f"auto_vars_{tache}_{cible}"))
-    st.caption("Chaque algorithme est entraîné avec ses hyperparamètres par défaut, le même découpage entraînement/test (80/20, graine 42) "
-               "et la standardisation recommandée. Les algorithmes codés à la main utilisent leur implémentation manuelle.")
-    if len(df) > 5000:
-        st.info("Jeu de données volumineux : SVM et KNN peuvent demander une à deux minutes.", icon=":material/schedule:")
-    if st.button("Lancer la comparaison", type="primary", icon=":material/play_arrow:", disabled=cible is None):
-        algos = [a for a in modeles.algorithmes_pour(tache) if not (a.cle == "reg_lin_simple" and len(variables) != 1)]
-        barre, erreurs, nouveaux = st.progress(0.0), [], {}
-        for i, algo in enumerate(algos):
-            barre.progress(i / len(algos), f"{algo.nom}…")
-            impl = algo.implementations[0]
-            try:
-                r = modeles.entrainer(df, tache, algo.cle, impl, modeles.parametres_par_defaut(algo, impl), variables, cible,
-                                      0.2, 42, algo.standardiser, plis, s.nom_dataset)
-                nouveaux[interface.nom_unique(f"Auto · {algo.nom}", {**s.resultats, **nouveaux})] = r
-            except Exception as erreur:
-                erreurs.append(f"{algo.nom} : {erreur}")
-                if "Variables" in str(erreur) or "cible" in str(erreur) or "Sélectionnez" in str(erreur):
-                    break  # problème de données : inutile d'essayer les autres algorithmes
-        barre.empty()
-        s.resultats = {**s.resultats, **nouveaux}
-        s["_bilan_auto"] = (len(nouveaux), erreurs)
-        st.rerun()
-    if s.get("_bilan_auto"):
-        n_nouveaux, erreurs = s.pop("_bilan_auto")
-        for erreur in erreurs:
-            st.error(erreur)
-        if n_nouveaux:
-            st.success(f"{n_nouveaux} modèle(s) entraîné(s).")
+cible, tache, variables = interface.choisir_cible_et_variables(df, "meilleur")
+if len(df) > 5000:
+    st.info("Jeu de données volumineux : la recherche peut demander une à deux minutes.", icon=":material/schedule:")
+if st.button("Trouver le meilleur modèle", type="primary", icon=":material/trophy:", disabled=not variables):
+    interface.lancer_recherche(df, tache, variables, cible)
+interface.afficher_recherche()
 
+st.divider()
+st.subheader("Comparer vos modèles entraînés")
 if not s.resultats:
-    st.info("Aucun modèle entraîné. Utilisez la comparaison automatique ci-dessus ou la page Modélisation.")
+    st.info("Aucun modèle entraîné pour l'instant. Gardez le meilleur modèle ci-dessus ou entraînez-en un dans la page Modèle.")
     st.stop()
 
 tableau = evaluation.tableau_comparatif(s.resultats)

@@ -79,6 +79,9 @@ def traiter_aberrantes(df, colonnes, methode="iqr", seuil=1.5, action="plafonner
     a_supprimer = pd.Series(False, index=df.index)
     for colonne in colonnes:
         masque, bas, haut = masque_aberrantes(df[colonne], methode, seuil)
+        valeurs = df[colonne].dropna()
+        if action == "plafonner" and (valeurs == valeurs.round()).all():
+            bas, haut = int(round(float(bas))), int(round(float(haut)))  # des entiers restent des entiers
         masque = masque.fillna(False)
         total += int(masque.sum())
         if action == "plafonner":
@@ -194,13 +197,20 @@ def _une_a_une(a: pd.Series, b: pd.Series) -> bool:
     return n >= 2 and n == paires["b"].nunique() == len(paires.drop_duplicates())
 
 
-def _meme_information(a: pd.Series, b: pd.Series, type_a: str, type_b: str) -> bool:
+def meme_information(a: pd.Series, b: pd.Series, type_a: str, type_b: str) -> bool:
+    """Vrai si a recopie b : correspondance une à une, ou corrélation d'au moins 0,99 entre deux nombres."""
     if type_a == tv.NOMBRE and type_b == tv.NOMBRE:
         if not (tv.est_numerique(a) and tv.est_numerique(b)):
             return False
         correlation = a.corr(b)
         return pd.notna(correlation) and abs(correlation) >= 0.99
     return _une_a_une(a, b)
+
+
+def _n_extremes(serie: pd.Series) -> int:
+    """Nombre de valeurs que le plafonnement modifie (les limites d'une colonne d'entiers sont arrondies)."""
+    plafonnee, _ = traiter_aberrantes(serie.to_frame(), [serie.name], "zscore", SEUIL_EXTREMES, "plafonner")
+    return int(((plafonnee[serie.name] != serie) & serie.notna()).sum())
 
 
 def _executer(df, r: Recommandation):
@@ -222,7 +232,7 @@ def _executer(df, r: Recommandation):
             return nouveau, f"{len(df) - len(nouveau)} ligne(s) retirée(s) : valeur manquante dans {nom}"
         return nouveau, f"{nom} : {n} valeur(s) manquante(s) remplacée(s) par {_REMPLACEMENT[p['strategie']]}"
     if r.action == "traiter_aberrantes":
-        n = int(masque_aberrantes(df[colonnes[0]].dropna(), "zscore", SEUIL_EXTREMES)[0].sum())
+        n = _n_extremes(df[colonnes[0]])
         nouveau, _ = traiter_aberrantes(df, colonnes, "zscore", SEUIL_EXTREMES, p["action"])
         if p["action"] == "supprimer":
             return nouveau, f"{len(df) - len(nouveau)} ligne(s) retirée(s) : valeur extrême dans {nom}"
@@ -333,7 +343,7 @@ def diagnostiquer(df, types, cible=None) -> list[Recommandation]:
     # 5 : fuite de données
     if cible is not None:
         for c in explicatives():
-            if _meme_information(sim[c], sim[cible], types[c], types[cible]):
+            if meme_information(sim[c], sim[cible], types[c], types[cible]):
                 retirer("fuite", c, f"« {c} » reproduit exactement la variable à prédire : la garder fausserait les résultats.")
 
     # 6 : colonnes redondantes (on garde la première, ou celle qui est numérique)
@@ -360,7 +370,7 @@ def diagnostiquer(df, types, cible=None) -> list[Recommandation]:
     for c in explicatives():
         if types[c] != tv.NOMBRE or not tv.est_numerique(sim[c]) or c in df.attrs.get("extremes_traites", []):
             continue
-        n = int(masque_aberrantes(sim[c].dropna(), "zscore", SEUIL_EXTREMES)[0].sum())
+        n = _n_extremes(sim[c])
         if n:
             ajouter(Recommandation("extremes", c, f"« {c} » : {n} valeur(s) extrême(s), très loin des autres, à ramener à "
                                    "une limite raisonnable.", "traiter_aberrantes", {"colonnes": [c], "action": "plafonner"}))

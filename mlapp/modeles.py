@@ -31,6 +31,7 @@ from sklearn.svm import SVC, SVR
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 
 from . import evaluation
+from . import types_variables as tv
 from .algorithmes import (
     KMeansManuel, KNNClassifieurManuel, KNNRegresseurManuel, NaiveBayesGaussienManuel,
     RegressionLineaireManuelle, RegressionLogistiqueManuelle,
@@ -63,6 +64,7 @@ class Algorithme:
     parametres: list = field(default_factory=list)
     standardiser: bool = False  # standardisation recommandée par défaut
     resume: str = ""
+    quand_utiliser: str = ""  # phrase simple affichée à côté du nom
 
 
 def _couches(texte) -> tuple:
@@ -87,60 +89,89 @@ _P_PROFONDEUR = Parametre("max_depth", "Profondeur maximale (0 = illimitée)", "
 
 CATALOGUE: dict[str, Algorithme] = {a.cle: a for a in [
     Algorithme("reg_lin_simple", "Régression linéaire simple", (REGRESSION,), (MANUELLE, SKLEARN),
-               [_P_METHODE, _P_TAUX, _P_ITER], resume="Une seule variable explicative : y = a·x + b."),
+               [_P_METHODE, _P_TAUX, _P_ITER], resume="Une seule variable explicative : y = a·x + b.",
+               quand_utiliser="Une seule variable explique la valeur à prédire, en ligne droite."),
     Algorithme("reg_lin_multiple", "Régression linéaire multiple", (REGRESSION,), (MANUELLE, SKLEARN),
-               [_P_METHODE, _P_TAUX, _P_ITER], resume="Plusieurs variables explicatives : y = b + Σ wᵢ·xᵢ."),
+               [_P_METHODE, _P_TAUX, _P_ITER], resume="Plusieurs variables explicatives : y = b + Σ wᵢ·xᵢ.",
+               quand_utiliser="Premier essai pour prédire un nombre : simple, rapide et facile à expliquer."),
     Algorithme("reg_polynomiale", "Régression polynomiale", (REGRESSION,), (MANUELLE, SKLEARN),
                [Parametre("degre", "Degré du polynôme", "entier", 2, 2, 6, aide="Un degré élevé peut sur-apprendre."),
-                _P_METHODE, _P_TAUX, _P_ITER], resume="Ajoute les puissances et produits des variables."),
+                _P_METHODE, _P_TAUX, _P_ITER], resume="Ajoute les puissances et produits des variables.",
+               quand_utiliser="Le lien entre les variables et la valeur à prédire est courbe plutôt que droit."),
     Algorithme("reg_logistique", "Régression logistique", (CLASSIFICATION,), (MANUELLE, SKLEARN),
                [Parametre("taux_apprentissage", "Taux d'apprentissage", "reel", 0.1, 0.0001, 2.0, si_implementation=MANUELLE),
                 Parametre("iterations", "Itérations", "entier", 1500, 50, 20000),
                 Parametre("regularisation", "Régularisation L2", "reel", 0.0, 0.0, 10.0, si_implementation=MANUELLE),
                 Parametre("C", "C (inverse de la régularisation)", "reel", 1.0, 0.001, 1000.0, si_implementation=SKLEARN)],
-               standardiser=True, resume="Classification par probabilités (sigmoïde / softmax)."),
+               standardiser=True, resume="Classification par probabilités (sigmoïde / softmax).",
+               quand_utiliser="Premier essai pour prédire une catégorie : simple, rapide, et donne la probabilité de chaque réponse."),
     Algorithme("arbre_decision", "Arbre de décision", (CLASSIFICATION, REGRESSION), (SKLEARN,),
                [_P_PROFONDEUR,
                 Parametre("min_samples_split", "Exemples minimum pour diviser", "entier", 2, 2, 100),
                 Parametre("min_samples_leaf", "Exemples minimum par feuille", "entier", 1, 1, 100),
                 Parametre("criterion", "Critère (classification)", "choix", "gini", choix=["gini", "entropy"])],
-               resume="Suite de questions sur les variables, lisible comme un organigramme."),
+               resume="Suite de questions sur les variables, lisible comme un organigramme.",
+               quand_utiliser="Vous voulez des règles lisibles, du type « si âge < 10 alors… »."),
     Algorithme("naive_bayes", "Naïf bayésien (gaussien)", (CLASSIFICATION,), (MANUELLE, SKLEARN),
                [Parametre("lissage_variance", "Lissage de la variance", "reel", 1e-9, 0.0, 1.0)],
-               resume="Théorème de Bayes avec variables supposées indépendantes."),
+               resume="Théorème de Bayes avec variables supposées indépendantes.",
+               quand_utiliser="Peu de lignes ou besoin d'une réponse très rapide ; souvent un peu moins précis."),
     Algorithme("svm", "Support Vector Machine (SVM)", (CLASSIFICATION, REGRESSION), (SKLEARN,),
                [Parametre("kernel", "Noyau", "choix", "rbf", choix=["rbf", "linear", "poly", "sigmoid"]),
                 Parametre("C", "C (pénalité des erreurs)", "reel", 1.0, 0.001, 1000.0),
                 Parametre("gamma", "Gamma", "choix", "scale", choix=["scale", "auto"]),
                 Parametre("degree", "Degré (noyau poly)", "entier", 3, 2, 6)],
-               standardiser=True, resume="Cherche la frontière de marge maximale entre les classes."),
+               standardiser=True, resume="Cherche la frontière de marge maximale entre les classes.",
+               quand_utiliser="Jeu de taille moyenne où les cas sont difficiles à séparer ; plus lent sur de gros volumes."),
     Algorithme("foret_aleatoire", "Random Forest", (CLASSIFICATION, REGRESSION), (SKLEARN,),
                [Parametre("n_estimators", "Nombre d'arbres", "entier", 100, 10, 1000), _P_PROFONDEUR,
                 Parametre("min_samples_leaf", "Exemples minimum par feuille", "entier", 1, 1, 100),
                 Parametre("max_features", "Variables testées par division", "choix", "sqrt", choix=["sqrt", "log2", "toutes"])],
-               resume="Vote de nombreux arbres entraînés sur des échantillons aléatoires."),
+               resume="Vote de nombreux arbres entraînés sur des échantillons aléatoires.",
+               quand_utiliser="Souvent le plus précis sans réglage : un bon choix par défaut."),
     Algorithme("knn", "K plus proches voisins (KNN)", (CLASSIFICATION, REGRESSION), (MANUELLE, SKLEARN),
                [Parametre("k", "Nombre de voisins k", "entier", 5, 1, 100),
                 Parametre("distance", "Distance", "choix", "euclidienne", choix=["euclidienne", "manhattan"]),
                 Parametre("ponderation", "Pondération des voisins", "choix", "uniforme", choix=["uniforme", "distance"])],
-               standardiser=True, resume="Prédit comme les k exemples les plus ressemblants."),
+               standardiser=True, resume="Prédit comme les k exemples les plus ressemblants.",
+               quand_utiliser="Des cas qui se ressemblent ont la même réponse ; marche mieux avec peu de variables."),
     Algorithme("reseau_neurones", "Réseau de neurones (MLP)", (CLASSIFICATION, REGRESSION), (SKLEARN,),
                [Parametre("couches", "Couches cachées (neurones)", "texte", "64, 32", aide="Ex. « 64, 32 » = 2 couches."),
                 Parametre("activation", "Fonction d'activation", "choix", "relu", choix=["relu", "tanh", "logistic"]),
                 Parametre("learning_rate_init", "Taux d'apprentissage", "reel", 0.001, 0.00001, 1.0),
                 Parametre("alpha", "Régularisation L2 (alpha)", "reel", 0.0001, 0.0, 10.0),
                 Parametre("max_iter", "Époques maximum", "entier", 500, 50, 5000)],
-               standardiser=True, resume="Couches de neurones entraînées par rétropropagation."),
+               standardiser=True, resume="Couches de neurones entraînées par rétropropagation.",
+               quand_utiliser="Beaucoup de lignes et des liens complexes ; plus long à entraîner et moins lisible."),
     Algorithme("kmeans", "K-means", (CLUSTERING,), (MANUELLE, SKLEARN),
                [Parametre("k", "Nombre de groupes k", "entier", 3, 2, 20),
                 Parametre("iterations_max", "Itérations maximum", "entier", 300, 10, 2000),
                 Parametre("n_initialisations", "Nombre d'initialisations", "entier", 10, 1, 50)],
-               standardiser=True, resume="Regroupe les données en k groupes sans variable cible."),
+               standardiser=True, resume="Regroupe les données en k groupes sans variable cible.",
+               quand_utiliser="Regrouper des lignes qui se ressemblent, sans variable à prédire."),
 ]}
 
 
 def algorithmes_pour(tache: str) -> list[Algorithme]:
     return [a for a in CATALOGUE.values() if tache in a.taches]
+
+
+LIGNES_MAX_VALIDATION_CROISEE, PLIS_RECHERCHE = 5_000, 5  # recherche du meilleur modèle
+SVM_LIGNES_MAX = 10_000  # au-delà, le SVM devient trop lent
+POLYNOMIALE_VARIABLES_MAX = 10  # au-delà, le nombre de termes explose
+
+
+def tache_pour_type(type_variable: str) -> str | None:
+    """Tâche déduite du type de la variable à prédire (None pour un identifiant)."""
+    return {tv.NOMBRE: REGRESSION, tv.CATEGORIE: CLASSIFICATION, tv.CATEGORIE_ORDONNEE: CLASSIFICATION}.get(type_variable)
+
+
+def algorithmes_adaptes(tache: str, n_variables: int, n_lignes: int) -> list[Algorithme]:
+    """Algorithmes de la tâche, sans ceux qui ne conviennent pas à ces données."""
+    return [a for a in algorithmes_pour(tache)
+            if not (a.cle == "reg_lin_simple" and n_variables != 1)
+            and not (a.cle == "reg_polynomiale" and n_variables > POLYNOMIALE_VARIABLES_MAX)
+            and not (a.cle == "svm" and n_lignes > SVM_LIGNES_MAX)]
 
 
 def parametres_par_defaut(algo: Algorithme, implementation: str) -> dict:
@@ -312,3 +343,33 @@ def predire(resultat: dict, X_nouveau: pd.DataFrame) -> np.ndarray:
     if resultat.get("encodeur") is not None:
         y = resultat["encodeur"].inverse_transform(np.asarray(y).astype(int))
     return y
+
+
+def trouver_meilleur(df, tache, variables, cible, nom_dataset="", progression=None):
+    """Entraîne chaque algorithme adapté avec ses réglages par défaut et les classe du meilleur au moins bon.
+
+    Jusqu'à 5 000 lignes, le classement repose sur la moyenne d'une validation croisée à 5 plis (plus fiable
+    qu'un seul découpage) ; au-delà, sur le score de test (plus rapide).
+    Renvoie (liste de résultats triée, liste d'erreurs). ``progression(i, n, nom)`` est appelée avant chaque algorithme.
+    """
+    preparer_X(df, variables)  # un problème de données arrête tout de suite, avec un message clair
+    algos = algorithmes_adaptes(tache, len(variables), len(df))
+    plis = PLIS_RECHERCHE if len(df) <= LIGNES_MAX_VALIDATION_CROISEE else 0
+    resultats, erreurs = [], []
+    for i, algo in enumerate(algos):
+        if progression:
+            progression(i, len(algos), algo.nom)
+        implementation = algo.implementations[0]
+        try:
+            resultats.append(entrainer(df, tache, algo.cle, implementation, parametres_par_defaut(algo, implementation),
+                                       variables, cible, 0.2, 42, algo.standardiser, plis, nom_dataset))
+        except Exception as erreur:
+            erreurs.append(f"{algo.nom} : {erreur}")
+    resultats.sort(key=lambda r: score_de_classement(r), reverse=True)
+    return resultats, erreurs
+
+
+def score_de_classement(r: dict) -> float:
+    """Score principal : moyenne de la validation croisée si elle a été faite, sinon score de test."""
+    metrique = evaluation.METRIQUE_PRINCIPALE[r["tache"]][0]
+    return r["cv"]["moyennes"][metrique] if r.get("cv") else r["metriques"][metrique]

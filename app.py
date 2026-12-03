@@ -18,8 +18,8 @@ navigation = st.navigation({
         st.Page("vues/preparation.py", title="Préparation", icon=":material/cleaning_services:"),
     ],
     "Modèles": [
-        st.Page("vues/modelisation.py", title="Modélisation", icon=":material/model_training:"),
-        st.Page("vues/comparaison.py", title="Comparaison", icon=":material/leaderboard:"),
+        st.Page("vues/modele.py", title="Modèle", icon=":material/model_training:"),
+        st.Page("vues/comparaison.py", title="Meilleur modèle", icon=":material/leaderboard:"),
         st.Page("vues/export.py", title="Export", icon=":material/download:"),
     ],
     "Aide": [st.Page("vues/tutoriels.py", title="Tutoriels", icon=":material/school:")],

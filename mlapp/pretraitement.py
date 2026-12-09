@@ -454,22 +454,31 @@ def diagnostiquer(df, types, cible=None) -> list[Recommandation]:
     if doublons:
         ajouter(doublons, simuler=False)  # déjà simulé au départ
 
-    # 9 : valeurs manquantes restantes, colonne par colonne. Au plus 5 % des lignes concernées : on retire
-    # ces lignes. Sinon on complète selon le type (médiane, catégorie « Inconnu » ou valeur la plus fréquente).
-    for c in explicatives():
+    # 9 : valeurs manquantes restantes, de la colonne la moins incomplète à la plus incomplète. Au plus 5 % des
+    # lignes concernées : on retire ces lignes, tant que le total des lignes retirées pour valeurs manquantes
+    # reste sous 5 %. Dès que ce total serait dépassé, cette colonne et les suivantes sont complétées selon le
+    # type (médiane, catégorie « Inconnu » ou valeur la plus fréquente).
+    plafond, retirees, retrait_possible = SEUIL_LIGNES_MANQUANTES * len(df), 0, True
+    for c in sorted(explicatives(), key=lambda c: sim[c].isna().sum()):
         n = int(sim[c].isna().sum())
         if not n:
             continue
-        if n <= SEUIL_LIGNES_MANQUANTES * len(df):
+        peu = n <= plafond
+        retrait_possible = retrait_possible and peu and retirees + n <= plafond
+        if retrait_possible:
+            retirees += n
             ajouter(Recommandation("manquantes", c, f"« {c} » : {_nombre(n, 'ligne')} sans valeur (au plus 5 % des données), "
                                    "à retirer.", "traiter_manquantes", {"colonnes": [c], "strategie": "supprimer_lignes"}))
             continue
         methode = methodes_manquantes(types[c], tv.est_numerique(sim[c]))[0]
-        message = f"« {c} » : {_nombre(n, 'valeur manquante', 'valeurs manquantes')}, à remplacer par {_REMPLACEMENT[methode]}."
+        manquantes = _nombre(n, 'valeur manquante', 'valeurs manquantes')
         if methode == "inconnu":
-            message = (f"« {c} » : {_nombre(n, 'valeur manquante', 'valeurs manquantes')}, à remplacer par une nouvelle "
-                       f"catégorie « {INCONNU} » : les modèles n'acceptent pas les cases vides, et « {INCONNU} » garde "
-                       "l'information que la valeur manquait.")
+            message = (f"« {c} » : {manquantes}, à remplacer par une nouvelle catégorie « {INCONNU} » : les modèles "
+                       f"n'acceptent pas les cases vides, et « {INCONNU} » garde l'information que la valeur manquait.")
+        else:
+            message = f"« {c} » : {manquantes}, à remplacer par {_REMPLACEMENT[methode]}."
+        if peu:  # peu de lignes, mais les retirer ferait dépasser le total permis
+            message += " Retirer ces lignes ferait dépasser 5 % de lignes retirées au total."
         ajouter(Recommandation("manquantes", c, message, "traiter_manquantes", {"colonnes": [c], "strategie": methode}))
     if sim.empty:  # toutes les lignes seraient retirées : la préparation le refusera avec un message clair
         return recommandations

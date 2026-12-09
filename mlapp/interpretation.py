@@ -82,7 +82,10 @@ def interpreter(r: dict) -> dict:
         phrases.append(f"Le modèle prédit correctement {pourcentage(exactitude)} des cas du jeu de test.")
         phrases.append(f"En prédisant toujours la classe la plus fréquente (« {nom_classe} »), on obtiendrait "
                        f"{pourcentage(reference)}.")
-        niveau = _niveau(exactitude - reference, 0.15, 0.05)
+        # Gain relatif : part du chemin parcourue entre la réponse « toujours la plus fréquente » et un modèle
+        # parfait. Avec 95 % / 5 %, un modèle parfait ne gagne que 5 points, mais tout le chemin possible.
+        gain = (exactitude - reference) / (1 - reference) if reference < 1 else 0.0
+        niveau = _niveau(gain, 0.5, 0.15)
         phrases.append({BON: "Le modèle fait nettement mieux que cette réponse au hasard.",
                         MOYEN: "Le modèle fait un peu mieux que cette réponse au hasard.",
                         FAIBLE: "Le modèle ne fait presque pas mieux que cette réponse au hasard."}[niveau])

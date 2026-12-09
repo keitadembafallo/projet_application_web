@@ -33,12 +33,14 @@ Il est deviné automatiquement ; corrigez-le dans la page Données si besoin.
 | **Nombre** | une quantité mesurable | âge, prix, température | histogramme ; manquants complétés par la médiane ; à prédire : régression |
 | **Catégorie** | des groupes sans ordre | sexe, ville, couleur | barres ; manquants remplacés par la catégorie « Inconnu » ; transformée en colonnes 0/1 ; à prédire : classification |
 | **Catégorie ordonnée** | des groupes avec un ordre | petit < moyen < grand, classe 1 < 2 < 3 | comme une catégorie, mais codée 0, 1, 2… dans l'ordre |
-| **Identifiant** | une valeur unique par ligne | numéro de passager, nom | ignorée : elle n'aide pas à prédire |
+| **Identifiant** | un numéro qui se suit (1, 2, 3…) ou un texte différent à chaque ligne | numéro de passager, nom | ignorée : elle n'aide pas à prédire |
 
 Une colonne de nombres entiers avec 5 valeurs différentes ou moins (0/1, 1 à 5…) est vue comme une catégorie.
 
 Valeurs manquantes : une colonne vide à plus de 50 % est retirée ; si les lignes sans valeur font au plus 5 %
 des données, ces lignes sont retirées ; sinon les cases vides sont complétées comme l'indique le tableau.
+Au total, pas plus de 5 % des lignes ne sont retirées pour des valeurs manquantes : au-delà, les colonnes
+restantes sont complétées.
 
 ### Quelle tâche choisir ?
 
@@ -199,7 +201,11 @@ Les poids sont ajustés par **rétropropagation du gradient** : l'erreur de sort
 pour corriger chaque poids, époque après époque.
 
 **Hyperparamètres.** Nombre et taille des couches cachées, activation, taux d'apprentissage, régularisation
-*alpha*, nombre d'époques.
+*alpha*, nombre d'époques maximum (500 par défaut).
+**Arrêt anticipé.** Avec assez de lignes (environ 300 d'entraînement), 10 % d'entre elles sont mises de côté :
+l'apprentissage s'arrête quand le score sur ces lignes ne progresse plus pendant 10 époques, et le réseau garde
+son meilleur état. Il apprend ainsi plus vite et colle moins aux données d'entraînement. Sur un petit jeu, cette
+part serait trop petite pour juger : le réseau apprend alors jusqu'à ce que son erreur ne baisse plus.
 **Atouts.** Peut approcher des relations très complexes.
 **Limites.** Demande plus de données et de réglages ; peu interprétable ; standardisation indispensable.
 """,

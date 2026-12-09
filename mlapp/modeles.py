@@ -141,6 +141,8 @@ SVM_LIGNES_MAX = 10_000  # au-delà, le SVM devient trop lent
 POLYNOMIALE_VARIABLES_MAX = 10  # au-delà, le nombre de termes explose
 POLYNOMIALE_TERMES_MAX = 1_000  # degré choisi dans les options avancées : 10 variables au degré 4 au plus
 ITERATIVES = ("reg_logistique", "reseau_neurones")  # méthodes qui peuvent s'arrêter avant d'avoir fini d'apprendre
+PART_VALIDATION_MLP = 0.1  # part des lignes d'entraînement gardée par le réseau de neurones pour son arrêt anticipé
+VALIDATION_MIN_MLP = 30  # lignes de validation nécessaires à l'arrêt anticipé (environ 300 lignes d'entraînement)
 # Message montré quand scikit-learn échoue pour une raison imprévue (son texte, en anglais, n'est pas montré).
 ERREUR_ENTRAINEMENT = "la méthode n'a pas pu s'entraîner sur ces données. Essayez d'autres réglages ou une autre méthode."
 
@@ -162,11 +164,14 @@ def parametres_par_defaut(algo: Algorithme) -> dict:
     return {p.cle: p.defaut for p in algo.parametres}
 
 
-def creer_estimateur(cle: str, tache: str, p: dict, graine: int = 42, plis_calibration: int = 3):
+def creer_estimateur(cle: str, tache: str, p: dict, graine: int = 42, plis_calibration: int = 3,
+                     arret_anticipe: bool = True):
     """Construit l'estimateur scikit-learn (non entraîné) correspondant aux choix de l'utilisateur.
 
     ``plis_calibration`` : plus petit nombre d'exemples d'une classe parmi les données d'entraînement (SVM
     seulement). La calibration du SVM fait autant de plis que cela, 3 au plus ; sans calibration en dessous de 2.
+    ``arret_anticipe`` (réseau de neurones) : l'entraînement s'arrête quand le score sur une part de validation
+    (10 % des lignes d'entraînement) ne progresse plus.
     """
     profondeur = p.get("max_depth") or None
     if cle in ("reg_lin_simple", "reg_lin_multiple", "reg_polynomiale"):
@@ -205,7 +210,8 @@ def creer_estimateur(cle: str, tache: str, p: dict, graine: int = 42, plis_calib
     if cle == "reseau_neurones":
         commun = dict(hidden_layer_sizes=_couches(p.get("couches", "64, 32")), activation=p.get("activation", "relu"),
                       learning_rate_init=p.get("learning_rate_init", 0.001), alpha=p.get("alpha", 0.0001),
-                      max_iter=int(p.get("max_iter", 500)), random_state=graine)
+                      max_iter=int(p.get("max_iter", 500)), early_stopping=arret_anticipe,
+                      validation_fraction=PART_VALIDATION_MLP, random_state=graine)
         if tache == CLASSIFICATION:
             return MLPClassifier(**commun)
         return TransformedTargetRegressor(MLPRegressor(**commun), transformer=StandardScaler())
@@ -283,6 +289,23 @@ def _verifier_reglages(algo: Algorithme, params: dict, n_variables: int, lignes_
                             "choisissez moins de groupes.")
 
 
+def _arret_anticipe_possible(tache: str, y, lignes_min: int, classe_min: int) -> bool:
+    """La part de validation du réseau de neurones est-elle assez grande, dans le plus petit ensemble d'entraînement ?
+
+    Il lui faut au moins 30 lignes : sur une douzaine, le score ne bouge que par à-coups et le réseau s'arrête bien
+    trop tôt (Iris : 14 époques au lieu de 300, exactitude 0,64 au lieu de 0,96). En classification, chaque classe
+    doit aussi être des deux côtés du découpage. Sinon (petits jeux), le réseau apprend jusqu'à ce qu'il ne
+    progresse plus, dans la limite du nombre d'époques maximum.
+    """
+    validation = ceil(PART_VALIDATION_MLP * lignes_min)
+    if validation < VALIDATION_MIN_MLP:
+        return False
+    if tache != CLASSIFICATION:
+        return True
+    classes = y.nunique()
+    return classe_min >= 2 and validation >= classes and lignes_min - validation >= classes
+
+
 def _ajuster(modele, algo_cle: str, X, y=None) -> bool:
     """Entraîne le modèle ; renvoie True s'il s'est arrêté avant d'avoir fini d'apprendre (limite d'itérations)."""
     with warnings.catch_warnings(record=True) as alertes:
@@ -347,7 +370,8 @@ def entrainer(df, tache, algo_cle, params, variables, cible=None, taille_test=0.
         if tache == CLASSIFICATION:
             classe_min = min(classe_min, min(n - ceil(n / plis) for n in y.value_counts()))
     _verifier_reglages(algo, params, len(variables), lignes_min)
-    modele = envelopper(creer_estimateur(algo_cle, tache, params, graine, plis_calibration=classe_min))
+    modele = envelopper(creer_estimateur(algo_cle, tache, params, graine, plis_calibration=classe_min,
+                                         arret_anticipe=_arret_anticipe_possible(tache, y, lignes_min, classe_min)))
 
     non_converge = _ajuster(modele, algo_cle, X_train, y_train)
     y_pred = modele.predict(X_test)

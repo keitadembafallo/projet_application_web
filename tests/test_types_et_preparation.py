@@ -164,3 +164,27 @@ def test_plafonnement_garde_les_entiers():
         assert prepare[colonne].max() < df[colonne].max()
         assert (prepare[colonne] == prepare[colonne].round()).all()
     assert not (prepare["fare"] == prepare["fare"].round()).all()  # des réels restent plafonnés à la limite exacte
+
+
+def test_numero_de_ligne_identifiant_mais_pas_une_population():
+    numero = pd.Series(range(1, 892)).sample(frac=1, random_state=0)  # numéros de passager, dans le désordre
+    assert tv.detecter_type(numero) == tv.IDENTIFIANT
+    assert tv.detecter_type(numero - 1) == tv.IDENTIFIANT  # 0, 1, 2…
+    population = pd.Series(np.random.default_rng(0).choice(np.arange(500, 50_000), 200, replace=False))
+    assert tv.detecter_type(population) == tv.NOMBRE  # entiers tout différents mais espacés
+    assert tv.detecter_type(pd.Series([f"Passager {i}" for i in range(30)])) == tv.IDENTIFIANT  # texte tout différent
+
+
+def test_au_plus_5_pourcent_de_lignes_retirees_au_total():
+    # 100 lignes, plafond 5 : « c » (2 lignes) et « a » (3) sont retirées, « b » (4) ferait dépasser 5 au total.
+    nan = np.nan
+    df = pd.DataFrame({"a": [nan] * 3 + list(np.arange(97.0) * 1.5), "b": [1.1, 1.2, 1.3] + [nan] * 4 + list(np.arange(93.0) * 0.7),
+                       "c": [2.5] * 7 + [nan] * 2 + list(np.arange(91.0) * 0.3), "y": [0, 1] * 50})
+    types = {"a": tv.NOMBRE, "b": tv.NOMBRE, "c": tv.NOMBRE, "y": tv.CATEGORIE}
+    manquantes = [r for r in pt.diagnostiquer(df, types, "y") if r.code == "manquantes"]
+    assert [(r.colonne, r.parametres["strategie"]) for r in manquantes] == [
+        ("c", "supprimer_lignes"), ("a", "supprimer_lignes"), ("b", "mediane")]
+    assert manquantes[2].message == ("« b » : 4 valeurs manquantes, à remplacer par la médiane. "
+                                     "Retirer ces lignes ferait dépasser 5 % de lignes retirées au total.")
+    prepare, _ = pt.appliquer_recommandations(df, types, manquantes)
+    assert len(prepare) == 95 and prepare.isna().sum().sum() == 0

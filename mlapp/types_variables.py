@@ -22,7 +22,7 @@ AIDE = (
     "**Catégorie** : des groupes sans ordre (sexe, ville…). "
     "**Catégorie ordonnée** : des groupes avec un ordre (petit < moyen < grand) ; l'ordre retenu est l'ordre "
     "numérique, ou alphabétique pour du texte. "
-    "**Identifiant** : un numéro ou un nom unique par ligne, ignoré car il n'aide pas à prédire."
+    "**Identifiant** : un numéro de ligne (1, 2, 3…) ou un nom unique par ligne, ignoré car il n'aide pas à prédire."
 )
 
 
@@ -42,8 +42,11 @@ def detecter_type(serie: pd.Series) -> str:
     if valeurs.empty:
         return CATEGORIE
     entiere = pd.api.types.is_integer_dtype(serie) and not pd.api.types.is_bool_dtype(serie)
-    if (est_texte(serie) or entiere) and len(valeurs) > 20 and valeurs.nunique() == len(valeurs):
-        return IDENTIFIANT
+    if len(valeurs) > 20 and valeurs.nunique() == len(valeurs):
+        # Texte tout différent (un nom), ou entiers qui se suivent de 1 en 1 une fois triés (un numéro de ligne) ;
+        # des entiers tout différents mais espacés (une population, un prix) restent des nombres.
+        if est_texte(serie) or (entiere and (valeurs.sort_values().diff().dropna() == 1).all()):
+            return IDENTIFIANT
     if pd.api.types.is_bool_dtype(serie) or est_texte(serie):
         return CATEGORIE
     if est_numerique(serie) and valeurs.nunique() <= 5 and (valeurs == valeurs.round()).all():

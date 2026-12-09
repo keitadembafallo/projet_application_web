@@ -69,13 +69,28 @@ Tous les algorithmes viennent de scikit-learn.
 
 ## Préparation automatique : valeurs manquantes
 
-Colonne par colonne :
+Colonne par colonne, de la moins incomplète à la plus incomplète :
 
 - une colonne avec plus de 50 % de valeurs manquantes est retirée ;
-- si les lignes sans valeur représentent au plus 5 % des lignes, ces lignes sont retirées ;
+- si les lignes sans valeur représentent au plus 5 % des lignes, ces lignes sont retirées, tant que le total des
+  lignes retirées pour valeurs manquantes reste sous 5 % ; dès qu'il serait dépassé, cette colonne et les suivantes
+  sont complétées comme ci-dessous ;
 - sinon, les cases vides sont remplacées selon le type : la **médiane** pour un nombre, une nouvelle catégorie
   **« Inconnu »** pour une catégorie (elle garde l'information que la valeur manquait), la médiane ou la valeur la
   plus fréquente pour une catégorie ordonnée.
+
+Les lignes sans valeur pour la variable à prédire sont toujours retirées (on ne peut pas apprendre sur elles) ;
+elles ne comptent pas dans ce total.
+
+## Limites
+
+La préparation est calculée sur toutes les lignes, avant le découpage entraînement/test : la médiane qui
+complète les valeurs manquantes et les limites des valeurs extrêmes (3 écarts-types) voient donc aussi les lignes
+de test. C'est une petite fuite « de méthode ». Son effet est négligeable : sur Titanic, sur 20 découpages, la
+médiane de l'âge calculée sur toutes les lignes ne s'écarte que de 0,34 an en moyenne (1 an au plus) de celle du
+seul jeu d'entraînement, alors que le choix du découpage fait à lui seul varier l'exactitude de ± 3 points.
+Seules ces statistiques d'ensemble sur les variables explicatives voient le jeu de test ; la variable à prédire
+n'est jamais transformée. La corriger demanderait de refaire la préparation à l'intérieur de chaque découpage.
 
 ## Organisation du code
 
@@ -109,7 +124,7 @@ Streamlit : ils s'utilisent et se testent seuls.
 python -m pytest tests -q
 ```
 
-148 tests : lecture de fichiers valides et invalides,
+152 tests : lecture de fichiers valides et invalides,
 types de variables, préparation automatique (dont la règle des valeurs manquantes), choix guidé des algorithmes, résultats expliqués, exploration guidée, force des liens entre variables, tableau de comparaison des modèles,
 entraînement et export de chaque algorithme, messages d'erreur, chargement de chaque page sur chacun des 6 jeux d'exemple (avec `AppTest`)
 et parcours Titanic de bout en bout. `tests/test_cas_limites.py` couvre les cas limites : fichiers mal formés,

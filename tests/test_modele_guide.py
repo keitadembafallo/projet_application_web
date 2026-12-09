@@ -111,3 +111,29 @@ def test_alerte_fuite_titanic_sans_preparation():
 def test_alerte_classes_desequilibrees():
     avis = interpretation.interpreter(_classification(0.8, y_train=[0] * 95 + [1] * 5))
     assert any("« oui » ne représente que" in a for a in avis["alertes"])
+
+
+def test_niveau_sur_le_gain_relatif_classes_desequilibrees():
+    # 95 % / 5 % : la réponse « toujours la plus fréquente » fait 95 % ; un modèle parfait parcourt tout le chemin.
+    r = {"tache": CLASSIFICATION, "cible": "fraude", "classes": ["non", "oui"],
+         "y_train": pd.Series([0] * 95 + [1] * 5), "y_test": pd.Series([0] * 19 + [1]),
+         "metriques": {"Exactitude": 1.0}, "metriques_train": {"Exactitude": 1.0}}
+    avis = interpretation.interpreter(r)
+    assert avis["niveau"] == BON
+    assert avis["phrases"][2] == "Le modèle fait nettement mieux que cette réponse au hasard."
+
+
+def test_reseau_de_neurones_finit_d_apprendre_par_defaut():
+    algo = modeles.CATALOGUE["reseau_neurones"]
+    assert modeles.parametres_par_defaut(algo)["max_iter"] == 500
+    for nom, tache in [("Diabetes (régression, propre)", REGRESSION), ("Iris (classification, propre)", CLASSIFICATION)]:
+        df = donnees.charger_exemple(nom)
+        r = modeles.entrainer(df, tache, "reseau_neurones", modeles.parametres_par_defaut(algo),
+                              [c for c in df.columns if c != "target"], "target")
+        reseau = modeles.modele_final(r)
+        reseau = getattr(reseau, "regressor_", reseau)
+        # Arrêt anticipé avec assez de lignes (Diabetes : 353 d'entraînement), pas sur un petit jeu (Iris : 120).
+        assert reseau.early_stopping == (tache == REGRESSION)
+        assert reseau.n_iter_ < 500
+        assert not r["non_converge"]
+        assert not any("fini d'apprendre" in a for a in interpretation.interpreter(r)["alertes"])

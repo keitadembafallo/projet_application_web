@@ -251,7 +251,7 @@ def clusters(r):
     return _style(fig, titre)
 
 
-def coude(tableau: pd.DataFrame):
+def coude(tableau: pd.DataFrame, k_retenu: int | None = None):
     fig = go.Figure([
         go.Scatter(x=tableau["k"], y=tableau["Inertie"], mode="lines+markers", name="Inertie", line=dict(color=BLEU)),
         go.Scatter(x=tableau["k"], y=tableau["Silhouette"], mode="lines+markers", name="Silhouette", yaxis="y2", line=dict(color=ORANGE)),
@@ -259,6 +259,9 @@ def coude(tableau: pd.DataFrame):
     fig.update_layout(xaxis_title="Nombre de groupes k", yaxis_title="Inertie",
                       yaxis2=dict(title="Silhouette", overlaying="y", side="right", showgrid=False, tickformat=".2f"),
                       legend=dict(orientation="h", y=1.08, x=0))
+    if k_retenu is not None:
+        fig.add_vline(x=k_retenu, line_dash="dash", line_color="gray",
+                      annotation_text=f"k retenu = {k_retenu}", annotation_position="top")
     return _style(fig, "Méthode du coude et score de silhouette")
 
 
@@ -284,6 +287,8 @@ def figures_resultat(r) -> dict[str, go.Figure]:
             figures["Courbe ROC"] = courbe_roc(r)
     else:
         figures["Groupes"] = clusters(r)
+        if r.get("choix_k"):
+            figures["Nombre de groupes"] = coude(r["choix_k"]["tableau"], r["choix_k"]["k"])
     for nom, fabrique in (("Variables", importance_variables), ("Apprentissage", courbe_cout)):
         fig = fabrique(r)
         if fig is not None:

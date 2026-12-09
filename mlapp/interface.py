@@ -44,6 +44,18 @@ def afficher_metriques(r: dict) -> None:
                     ecart, delta_color="inverse" if nom in SENS_INVERSE else "normal")
 
 
+def afficher_selection(r: dict) -> None:
+    """Variables retenues automatiquement par la méthode, et pourquoi."""
+    choix = r.get("selection")
+    if not choix:
+        return
+    retenues = interpretation.liste_courte(r["variables"])
+    texte = f"**Variables retenues automatiquement ({len(r['variables'])}) :** {retenues}."
+    if choix["retirees"]:
+        texte += f" Écartées : {interpretation.liste_courte(choix['retirees'])}."
+    st.info(f"{texte}\n\n{choix['explication']}", icon=":material/filter_alt:")
+
+
 def afficher_interpretation(r: dict) -> None:
     """Encadré coloré selon la qualité du modèle, avec les phrases d'explication, puis les alertes."""
     avis = interpretation.interpreter(r)
@@ -60,6 +72,7 @@ def afficher_resultat(nom: str, r: dict, prefixe: str = "res") -> None:
                f"{r['n_train']} lignes d'entraînement" + (f", {r['n_test']} de test" if r["n_test"] else "")
                + f" · entraîné en {r['duree']:.2f} s")
     st.caption(f"Variables utilisées : {', '.join(r['variables'])}")
+    afficher_selection(r)
     afficher_interpretation(r)
     figures = graphiques.figures_resultat(r)
     figure_cv = figures.pop("Validation croisée", None)
@@ -111,6 +124,8 @@ def afficher_resultat(nom: str, r: dict, prefixe: str = "res") -> None:
         gauche.write(f"Standardisation des variables : **{'oui' if r['standardiser'] else 'non'}**")
         droite.write(f"**Variables utilisées ({len(r['variables'])})**")
         droite.write(", ".join(r["variables"]))
+        if r.get("selection"):
+            droite.caption("Choisies automatiquement. " + r["selection"]["explication"])
         if r["cible"]:
             droite.write(f"**Variable à prédire** : {r['cible']}" + (f" — classes : {', '.join(r['classes'])}" if r.get("classes") else ""))
         modele = modele_final(r)
@@ -128,13 +143,13 @@ def _cle_recherche(tache: str, cible: str) -> tuple:
     return st.session_state.version, tache, cible
 
 
-def lancer_recherche(df, tache: str, variables: list, cible: str) -> None:
+def lancer_recherche(df, tache: str, variables: list, cible: str, selection_auto: bool = False) -> None:
     """Entraîne tous les algorithmes adaptés et garde le classement dans la session (page « Trouver le meilleur modèle »)."""
     s = st.session_state
     barre = st.progress(0.0)
     try:
         classement, erreurs = trouver_meilleur(df, tache, variables, cible, s.nom_dataset,
-                                               lambda i, n, nom: barre.progress(i / n, f"{nom}…"))
+                                               lambda i, n, nom: barre.progress(i / n, f"{nom}…"), selection_auto)
     except Exception as erreur:
         barre.empty()
         st.error(f"Recherche impossible : {texte_erreur(erreur, ERREUR_ENTRAINEMENT)}")
@@ -161,17 +176,20 @@ def afficher_recherche(tache: str, cible: str) -> None:
         return
     gagnant = classement[0]
     st.subheader(f"Meilleure méthode : {gagnant['algorithme']}")
-    st.caption(f"{len(classement)} méthodes essayées avec leurs réglages par défaut pour prédire « {recherche['cible']} ».")
+    st.caption(f"{len(classement)} méthodes essayées avec leurs réglages par défaut pour prédire « {recherche['cible']} »"
+               + (", chacune avec les variables qu'elle a retenues." if gagnant.get("selection") else "."))
     if gagnant.get("cv"):
         st.write(f"Le classement repose sur la moyenne de {gagnant['cv']['plis']} essais : chaque méthode est entraînée puis "
                  "vérifiée plusieurs fois, sur des parts différentes des données (validation croisée).")
     else:
         st.write("Le classement repose sur le score obtenu sur le jeu de test : les 20 % de lignes mises de côté "
                  "pendant l'entraînement.")
+    afficher_selection(gagnant)
     afficher_interpretation(gagnant)
     if recherche["garde"]:
-        st.success(f"Modèle gardé sous le nom « {recherche['garde']} ». Il est affiché dans la page Modèle et ci-dessous.",
-                   icon=":material/check:")
+        st.success(f"Modèle gardé sous le nom « {recherche['garde']} ». Il est affiché dans les pages Modèle et "
+                   "Comparer les modèles.", icon=":material/check:")
+        st.page_link("vues/comparer.py", label="Comparer les modèles", icon=":material/leaderboard:")
     elif st.button("Garder ce modèle", type="primary", icon=":material/bookmark_add:"):
         nom = nom_unique(f"{gagnant['algorithme']} · meilleur", s.resultats)
         s.resultats = {**s.resultats, nom: gagnant}
@@ -259,24 +277,35 @@ def choisir_cible_et_variables(df, prefixe: str):
             st.page_link("vues/donnees.py", label="Aller à la page Données", icon=":material/database:")
             st.stop()
     utilisables = [c for c in colonnes_utilisables(df) if c != cible]
-    variables = choisir_variables(utilisables, utilisables, etat.cle(f"{prefixe}_variables_{cible}"))
+    variables, selection_auto = choisir_variables(utilisables, utilisables, etat.cle(f"{prefixe}_variables_{cible}"),
+                                                  selection_possible=True)
     signaler_texte(df, utilisables, cible)
-    return cible, tache, variables
+    return cible, tache, variables, selection_auto
 
 
-def choisir_variables(utilisables: list, defaut: list, cle: str) -> list:
+def choisir_variables(utilisables: list, defaut: list, cle: str, selection_possible: bool = False):
     """Toutes les variables par défaut (comme le rôle « Entrée » de SPSS), annoncées en une ligne ;
-    on peut en retirer dans un bloc replié."""
+    on peut en retirer dans un bloc replié.
+
+    Avec ``selection_possible`` (prédiction), renvoie aussi le choix « variables choisies automatiquement » :
+    activé par défaut, chaque méthode retient alors elle-même ses variables parmi celles proposées.
+    """
     ligne = st.empty()  # écrite après le bloc replié, pour refléter le choix
     with st.expander("Choisir les variables (options avancées)"):
-        variables = st.multiselect("Variables utilisées", utilisables, default=defaut, key=cle,
-                                   placeholder="Choisissez des variables")
-    if variables:
+        auto = selection_possible and st.toggle(
+            "Choisir automatiquement les variables pour chaque méthode", value=True, key=f"{cle}_auto",
+            help="Chaque méthode garde, parmi les variables proposées ci-dessous, celles qui lui sont utiles, en ne "
+                 "regardant que les données d'entraînement. Désactivez pour utiliser exactement votre choix.")
+        variables = st.multiselect("Variables proposées aux méthodes" if auto else "Variables utilisées", utilisables,
+                                   default=defaut, key=cle, placeholder="Choisissez des variables")
+    if variables and auto:
+        ligne.write(f"Chaque méthode choisira automatiquement ses variables parmi : {interpretation.liste_courte(variables)}")
+    elif variables:
         ligne.write(f"Le modèle utilisera : {interpretation.liste_courte(variables)}")
     else:
         ligne.warning("Aucune variable choisie : ajoutez-en au moins une dans « Choisir les variables ».",
                       icon=":material/warning:")
-    return variables
+    return (variables, auto) if selection_possible else variables
 
 
 def etape_suivante(page: str, titre: str) -> None:

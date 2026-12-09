@@ -50,7 +50,8 @@ JEUX_SKLEARN = {
     "Digits (chiffres manuscrits 8×8)": "load_digits",
 }
 
-EXTENSIONS = ["csv", "tsv", "txt", "xlsx", "xls", "json"]
+EXTENSIONS = ["csv", "tsv", "txt", "xlsx", "xlsm", "xls", "json"]
+EXCEL = ("xlsx", "xlsm", "xls")
 
 
 class ErreurDonnees(ValueError):
@@ -128,16 +129,30 @@ def _separateur(texte: str) -> str:
         return max(",;\t|", key=entete.count) if any(c in entete for c in ";\t|") else ","
 
 
-def lire_fichier(nom: str, contenu: bytes, separateur: str | None = None) -> pd.DataFrame:
-    """Lit un fichier CSV, TSV, TXT, Excel ou JSON envoyé par l'utilisateur."""
+def feuilles_excel(nom: str, contenu: bytes) -> list[str]:
+    """Noms des feuilles d'un classeur Excel (liste vide si ce n'est pas un classeur lisible)."""
+    if nom.rsplit(".", 1)[-1].lower() not in EXCEL or not contenu:
+        return []
+    try:
+        with pd.ExcelFile(io.BytesIO(contenu)) as classeur:
+            return [str(f) for f in classeur.sheet_names]
+    except Exception:  # l'erreur sera expliquée par lire_fichier
+        return []
+
+
+def lire_fichier(nom: str, contenu: bytes, separateur: str | None = None, feuille: str | int = 0) -> pd.DataFrame:
+    """Lit un fichier CSV, TSV, TXT, Excel (.xlsx, .xlsm, .xls) ou JSON envoyé par l'utilisateur.
+
+    ``feuille`` : feuille à lire dans un classeur Excel (la première par défaut).
+    """
     extension = nom.rsplit(".", 1)[-1].lower() if "." in nom else ""
     if extension not in EXTENSIONS:
         raise ErreurDonnees(f"Format « .{extension} » non pris en charge ({', '.join(EXTENSIONS)}).")
     if not contenu:
         raise ErreurDonnees("Le fichier est vide.")
     try:
-        if extension in ("xlsx", "xls"):
-            df = pd.read_excel(io.BytesIO(contenu))
+        if extension in EXCEL:
+            df = pd.read_excel(io.BytesIO(contenu), sheet_name=feuille)
         elif extension == "json":
             df = pd.read_json(io.BytesIO(contenu))
         else:
@@ -157,9 +172,9 @@ def lire_fichier(nom: str, contenu: bytes, separateur: str | None = None) -> pd.
         raise ErreurDonnees("Lecture impossible : les lignes du fichier n'ont pas toutes le même nombre de valeurs. "
                             "Vérifiez le fichier, ou choisissez le séparateur.") from erreur
     except Exception as erreur:  # fichier corrompu, mauvais format...
-        if extension == "xls":
-            raise ErreurDonnees("Lecture impossible : les fichiers .xls (ancien format Excel) ne sont pas pris en charge. "
-                                "Enregistrez-le au format .xlsx ou CSV depuis Excel.") from erreur
+        if isinstance(erreur, ImportError):  # bibliothèque de lecture Excel absente de l'installation
+            raise ErreurDonnees("Lecture impossible : il manque la bibliothèque de lecture des fichiers Excel. "
+                                "Lancez « pip install -r requirements.txt », ou enregistrez le fichier en CSV.") from erreur
         raise ErreurDonnees(f"Lecture impossible : le fichier est abîmé ou n'est pas au format « .{extension} ».") from erreur
     return valider(df)
 

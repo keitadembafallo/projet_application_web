@@ -14,7 +14,7 @@ from mlapp.interpretation import BON, MOYEN
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
 PAGES = ["vues/accueil.py", "vues/donnees.py", "vues/exploration.py", "vues/preparation.py", "vues/modele.py",
-         "vues/comparaison.py", "vues/export.py", "vues/tutoriels.py"]
+         "vues/comparaison.py", "vues/comparer.py", "vues/export.py", "vues/tutoriels.py"]
 
 
 @pytest.fixture(scope="module")

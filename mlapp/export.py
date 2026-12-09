@@ -57,6 +57,7 @@ def fiche(nom: str, r: dict) -> dict:
     return {
         "nom": nom, "algorithme": r["algorithme"], "tache": r["tache"],
         "jeu_de_donnees": r["dataset"], "cible": r["cible"], "variables": r["variables"], "classes": r.get("classes"),
+        "variables_choisies_automatiquement": bool(r.get("selection")),
         "hyperparametres": {k: (v if isinstance(v, (int, float, str, bool)) or v is None else str(v)) for k, v in r["params"].items()},
         "standardisation": r["standardiser"], "lignes_entrainement": r["n_train"], "lignes_test": r["n_test"],
         "metriques_test": {k: float(v) for k, v in r["metriques"].items()},
@@ -94,6 +95,9 @@ def rapport_markdown(resultats: dict, nom_dataset: str, historique: list[str]) -
         lignes += [f"### {nom}", "",
                    f"- Tâche : {r['tache']} — algorithme : {r['algorithme']}",
                    f"- Cible : {r['cible'] or '—'} ; variables ({len(r['variables'])}) : {', '.join(r['variables'])}",
+                   *([f"- Variables choisies automatiquement : {r['selection']['explication']}"] if r.get("selection") else []),
+                   *([f"- Nombre de groupes choisi automatiquement : {r['choix_k']['k']} (silhouette la plus élevée)"]
+                     if r.get("choix_k") else []),
                    f"- Hyperparamètres : {json.dumps(fiche(nom, r)['hyperparametres'], ensure_ascii=False)}",
                    f"- Lignes : {r['n_train']} en entraînement, {r['n_test']} en test ; durée {r['duree']:.3f} s", "",
                    "| Métrique | Test |" + (" Validation croisée |" if r.get("cv") else ""),

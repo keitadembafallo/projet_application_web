@@ -8,11 +8,18 @@ from mlapp import types_variables as tv
 
 st.title("Données")
 st.write("Chargez le jeu de données à analyser. Il remplacera le jeu courant.")
+if etat.nombre_modeles():
+    st.warning(f"Charger un nouveau jeu effacera les {etat.nombre_modeles()} modèle(s) entraîné(s) et leurs résultats, "
+               "pour ne pas les confondre avec ceux du nouveau jeu. Exportez-les d'abord si vous voulez les garder.",
+               icon=":material/warning:")
+    st.page_link("vues/export.py", label="Aller à la page Export", icon=":material/download:")
 
 
 def adopter(df, nom, cible=None, tache=None):
+    efface = etat.nombre_modeles()
     etat.definir_dataset(df, nom, cible, tache)
-    etat.annoncer(f"« {nom} » chargé : {len(df)} lignes, {df.shape[1]} colonnes.")
+    etat.annoncer(f"« {nom} » chargé : {len(df)} lignes, {df.shape[1]} colonnes."
+                  + (f" Les résultats de l'ancien jeu ont été effacés ({efface} modèle(s))." if efface else ""))
     st.rerun()
 
 
@@ -31,16 +38,24 @@ with onglet_exemples:
 
 with onglet_import:
     fichier = st.file_uploader("Fichier de données", type=donnees.EXTENSIONS,
-                               help="CSV, TSV ou TXT (séparateur détecté automatiquement), Excel, JSON.")
-    separateur = st.selectbox("Séparateur (CSV / TXT)", ["Détection automatique", ",", ";", "Tabulation", "|"])
+                               help="CSV, TSV ou TXT (séparateur détecté automatiquement), Excel (.xlsx, .xlsm, .xls), JSON.")
+    est_excel = fichier is not None and fichier.name.rsplit(".", 1)[-1].lower() in donnees.EXCEL
+    feuille, sep = 0, None
+    if est_excel:
+        feuilles = donnees.feuilles_excel(fichier.name, fichier.getvalue())
+        if len(feuilles) > 1:
+            feuille = st.selectbox("Feuille du classeur", feuilles, help="Le classeur contient plusieurs feuilles : "
+                                   "choisissez celle qui contient le tableau de données.")
+    else:
+        separateur = st.selectbox("Séparateur (CSV / TXT)", ["Détection automatique", ",", ";", "Tabulation", "|"])
+        sep = {"Détection automatique": None, "Tabulation": "\t"}.get(separateur, separateur)
     if fichier is not None:
         try:
-            sep = {"Détection automatique": None, "Tabulation": "\t"}.get(separateur, separateur)
-            apercu = donnees.lire_fichier(fichier.name, fichier.getvalue(), sep)
+            apercu = donnees.lire_fichier(fichier.name, fichier.getvalue(), sep, feuille)
             st.success(f"Fichier lu : {len(apercu)} lignes, {apercu.shape[1]} colonnes.")
             st.dataframe(apercu.head(8), width="stretch")
             if st.button("Utiliser ce fichier", type="primary"):
-                adopter(apercu, fichier.name)
+                adopter(apercu, fichier.name if not feuille else f"{fichier.name} — {feuille}")
         except donnees.ErreurDonnees as erreur:
             st.error(str(erreur))
 

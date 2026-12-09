@@ -9,13 +9,15 @@ from math import ceil, comb
 
 import numpy as np
 import pandas as pd
+from sklearn.base import clone
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.cluster import KMeans
 from sklearn.compose import TransformedTargetRegressor
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.linear_model import LinearRegression, LogisticRegression
-from sklearn.model_selection import train_test_split
+from sklearn.feature_selection import mutual_info_classif, mutual_info_regression
+from sklearn.model_selection import KFold, StratifiedKFold, cross_val_score, train_test_split
 from sklearn.naive_bayes import GaussianNB
 from sklearn.neighbors import KNeighborsClassifier, KNeighborsRegressor
 from sklearn.neural_network import MLPClassifier, MLPRegressor
@@ -139,6 +141,7 @@ def algorithmes_pour(tache: str) -> list[Algorithme]:
 LIGNES_MAX_VALIDATION_CROISEE, PLIS_RECHERCHE = 5_000, 5  # recherche du meilleur modèle
 SVM_LIGNES_MAX = 10_000  # au-delà, le SVM devient trop lent
 POLYNOMIALE_VARIABLES_MAX = 10  # au-delà, le nombre de termes explose
+K_AUTO, K_MAX_AUTO = "auto", 10  # K-means : nombre de groupes choisi automatiquement, entre 2 et 10
 POLYNOMIALE_TERMES_MAX = 1_000  # degré choisi dans les options avancées : 10 variables au degré 4 au plus
 ITERATIVES = ("reg_logistique", "reseau_neurones")  # méthodes qui peuvent s'arrêter avant d'avoir fini d'apprendre
 PART_VALIDATION_MLP = 0.1  # part des lignes d'entraînement gardée par le réseau de neurones pour son arrêt anticipé
@@ -152,11 +155,15 @@ def tache_pour_type(type_variable: str) -> str | None:
     return {tv.NOMBRE: REGRESSION, tv.CATEGORIE: CLASSIFICATION, tv.CATEGORIE_ORDONNEE: CLASSIFICATION}.get(type_variable)
 
 
-def algorithmes_adaptes(tache: str, n_variables: int, n_lignes: int) -> list[Algorithme]:
-    """Algorithmes de la tâche, sans ceux qui ne conviennent pas à ces données."""
+def algorithmes_adaptes(tache: str, n_variables: int, n_lignes: int, selection_auto: bool = False) -> list[Algorithme]:
+    """Algorithmes de la tâche, sans ceux qui ne conviennent pas à ces données.
+
+    Avec ``selection_auto``, chaque méthode choisit ses variables : la régression linéaire simple en garde une,
+    la polynomiale au plus 10 ; elles restent donc proposées quel que soit le nombre de variables.
+    """
     return [a for a in algorithmes_pour(tache)
-            if not (a.cle == "reg_lin_simple" and n_variables != 1)
-            and not (a.cle == "reg_polynomiale" and n_variables > POLYNOMIALE_VARIABLES_MAX)
+            if not (a.cle == "reg_lin_simple" and n_variables != 1 and not selection_auto)
+            and not (a.cle == "reg_polynomiale" and n_variables > POLYNOMIALE_VARIABLES_MAX and not selection_auto)
             and not (a.cle == "svm" and n_lignes > SVM_LIGNES_MAX)]
 
 
@@ -314,16 +321,141 @@ def _ajuster(modele, algo_cle: str, X, y=None) -> bool:
     return algo_cle in ITERATIVES and any(issubclass(a.category, ConvergenceWarning) for a in alertes)
 
 
+def choisir_nombre_groupes(X: pd.DataFrame, params: dict, standardiser: bool = True, graine: int = 42,
+                           k_max: int = K_MAX_AUTO) -> dict:
+    """Nombre de groupes de K-means choisi automatiquement : on essaie k = 2 à 10 et on garde celui dont la
+    silhouette est la plus élevée. Renvoie le choix (``evaluation.choisir_k``) et le tableau des essais."""
+    Xs = StandardScaler().fit_transform(X) if standardiser else X.to_numpy()
+    inertie_un_groupe = float(((Xs - Xs.mean(axis=0)) ** 2).sum())  # un seul groupe : dispersion totale
+    fabrique = lambda n: creer_estimateur("kmeans", CLUSTERING, {**params, "k": n}, graine)
+    tableau = evaluation.methode_coude(fabrique, Xs, k_max)
+    if tableau.empty:
+        raise ErreurDonnees("Il faut au moins 3 lignes pour choisir le nombre de groupes.")
+    return {**evaluation.choisir_k(tableau, inertie_un_groupe), "tableau": tableau}
+
+
+# ------------------------------------------------- choix automatique des variables
+TOUTES, CORRELATION, PAS_A_PAS, INFORMATION = "toutes", "correlation", "pas_a_pas", "information"
+# Règle par méthode ; les autres (régressions linéaire multiple, polynomiale et logistique, naïf bayésien, KNN)
+# font une sélection pas à pas, assez rapide pour elles.
+REGLE_SELECTION = {"reg_lin_simple": CORRELATION, "arbre_decision": TOUTES, "foret_aleatoire": TOUTES,
+                   "svm": INFORMATION, "reseau_neurones": INFORMATION}
+SELECTION_LIGNES_MAX = 2_000     # au-delà, la sélection se fait sur un échantillon du jeu d'entraînement
+SELECTION_VARIABLES_MAX = 15     # pas à pas : au-delà, on ne garde d'abord que les 15 plus informatives
+SELECTION_GAIN_MIN = 0.002       # pas à pas : une variable doit faire gagner au moins 0,2 point
+SELECTION_PART_INFORMATION = 0.1  # information : une variable doit apporter au moins 10 % de la meilleure
+
+
+def _echantillon(X: pd.DataFrame, y: pd.Series, tache: str, graine: int):
+    if len(X) <= SELECTION_LIGNES_MAX:
+        return X, y
+    try:
+        X, _, y, _ = train_test_split(X, y, train_size=SELECTION_LIGNES_MAX, random_state=graine,
+                                      stratify=y if tache == CLASSIFICATION else None)
+    except ValueError:  # une classe trop rare pour être stratifiée
+        X, _, y, _ = train_test_split(X, y, train_size=SELECTION_LIGNES_MAX, random_state=graine)
+    return X, y
+
+
+def information_mutuelle(X: pd.DataFrame, y: pd.Series, tache: str, graine: int = 42) -> pd.Series:
+    """Information que chaque variable apporte sur la cible (0 = aucune), de la plus forte à la plus faible."""
+    mesure = mutual_info_classif if tache == CLASSIFICATION else mutual_info_regression
+    return pd.Series(mesure(X, y, random_state=graine), index=X.columns).sort_values(ascending=False, kind="stable")
+
+
+def _pas_a_pas(algo_cle, tache, X, y, params, standardiser, graine, maximum) -> tuple[list, float]:
+    """Sélection en avant : on part de zéro et on ajoute à chaque étape la variable qui améliore le plus le
+    score moyen d'une validation croisée à 3 plis ; on s'arrête quand aucune ne fait gagner 0,2 point."""
+    plis = evaluation.plis_effectifs(y, tache, 3)
+    decoupage = (StratifiedKFold if tache == CLASSIFICATION else KFold)(plis, shuffle=True, random_state=graine)
+    score = "accuracy" if tache == CLASSIFICATION else "r2"
+    estimateur = creer_estimateur(algo_cle, tache, params, graine)
+    if standardiser:
+        estimateur = Pipeline([("standardisation", StandardScaler()), ("modele", estimateur)])
+
+    def evaluer(colonnes):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # convergence, score indéfini sur un pli...
+            scores = cross_val_score(clone(estimateur), X[colonnes], y, cv=decoupage, scoring=score, error_score=np.nan)
+        return -np.inf if np.isnan(scores).all() else float(np.nanmean(scores))
+
+    retenues, meilleur = [], -np.inf
+    restantes = list(X.columns)
+    while restantes and len(retenues) < maximum:
+        essais = {v: evaluer(retenues + [v]) for v in restantes}
+        variable = max(essais, key=essais.get)
+        if retenues and essais[variable] < meilleur + SELECTION_GAIN_MIN:
+            break
+        retenues.append(variable)
+        restantes.remove(variable)
+        meilleur = essais[variable]
+    return retenues, meilleur
+
+
+def selectionner_variables(algo_cle, tache, X_train, y_train, params=None, standardiser=True, graine=42,
+                           nom_cible: str | None = None) -> dict:
+    """Variables gardées par une méthode, choisies sur le seul jeu d'entraînement.
+
+    Règle selon la méthode :
+    - régression linéaire simple : la variable la plus corrélée à la cible ;
+    - arbre de décision, forêt aléatoire : toutes (ils choisissent eux-mêmes leurs variables à chaque division) ;
+    - SVM, réseau de neurones (trop lents pour essayer les combinaisons) : celles qui apportent de l'information
+      sur la cible, au moins 10 % de la meilleure (information mutuelle) ;
+    - autres méthodes : sélection pas à pas (voir ``_pas_a_pas``), 10 variables au plus pour la polynomiale.
+    Renvoie {"regle", "variables", "retirees", "explication"}.
+    """
+    params = params or parametres_par_defaut(CATALOGUE[algo_cle])
+    candidates = list(X_train.columns)
+    regle = REGLE_SELECTION.get(algo_cle, PAS_A_PAS)
+    cible = nom_cible or "la variable à prédire"
+    X, y = _echantillon(X_train, y_train, tache, graine)
+
+    if len(candidates) == 1 and regle != TOUTES:
+        retenues, explication = candidates, "Une seule variable était proposée : elle est gardée."
+    elif regle == TOUTES:
+        retenues = candidates
+        explication = ("Cette méthode choisit elle-même, à chaque division, la variable la plus utile : elle reçoit "
+                       "toutes les variables proposées.")
+    elif regle == CORRELATION:
+        correlations = X.corrwith(pd.Series(np.asarray(y, dtype=float), index=X.index)).abs().fillna(0)
+        meilleure = correlations.idxmax()
+        retenues = [meilleure]
+        explication = (f"La régression linéaire simple n'utilise qu'une variable : « {meilleure} », la plus corrélée "
+                       f"à « {cible} » sur les données d'entraînement (corrélation de {correlations[meilleure]:.2f}).")
+    elif regle == INFORMATION:
+        information = information_mutuelle(X, y, tache, graine)
+        seuil = max(SELECTION_PART_INFORMATION * information.iloc[0], 1e-3)
+        retenues = [v for v in information.index if information[v] >= seuil] or [information.index[0]]
+        explication = (f"Sont gardées les variables qui apportent de l'information sur « {cible} » ; celles qui en "
+                       "apportent moins de 10 % de la plus informative sont retirées. (Cette méthode est trop lente "
+                       "pour essayer les combinaisons de variables une à une.)")
+    else:
+        if len(candidates) > SELECTION_VARIABLES_MAX:
+            X = X[list(information_mutuelle(X, y, tache, graine).index[:SELECTION_VARIABLES_MAX])]
+        maximum = POLYNOMIALE_VARIABLES_MAX if algo_cle == "reg_polynomiale" else len(candidates)
+        retenues, score = _pas_a_pas(algo_cle, tache, X, y, params, standardiser, graine, maximum)
+        nom_score = "exactitude" if tache == CLASSIFICATION else "R²"
+        explication = ("Sélection pas à pas : en partant de zéro, on ajoute à chaque étape la variable qui améliore "
+                       f"le plus le score ({nom_score} en validation croisée sur les données d'entraînement), et on "
+                       "s'arrête quand plus aucune ne le fait gagner d'au moins 0,2 point"
+                       + (f" (score atteint : {score:.2f})." if np.isfinite(score) else "."))
+    retenues = [v for v in candidates if v in retenues] if regle != CORRELATION else retenues  # ordre d'origine
+    return {"regle": regle, "variables": retenues, "retirees": [v for v in candidates if v not in retenues],
+            "explication": explication}
+
+
 def entrainer(df, tache, algo_cle, params, variables, cible=None, taille_test=0.2,
-              graine=42, standardiser=True, plis_cv=0, nom_dataset="") -> dict:
+              graine=42, standardiser=True, plis_cv=0, nom_dataset="", selection_auto=False) -> dict:
     """Entraîne un modèle et renvoie un dictionnaire de résultats complet.
 
+    ``selection_auto`` (prédiction) : la méthode garde, parmi ``variables``, celles qui lui sont utiles
+    (voir ``selectionner_variables``), en ne regardant que le jeu d'entraînement.
     Les erreurs dues aux données ou aux réglages sont des ``ErreurDonnees``, au message lisible.
     """
     algo = CATALOGUE[algo_cle]
     if tache not in algo.taches:
         raise ErreurDonnees(f"{algo.nom} ne traite pas la tâche « {tache} ».")
-    if algo_cle == "reg_lin_simple" and len(variables) != 1:
+    if algo_cle == "reg_lin_simple" and len(variables) != 1 and not (selection_auto and tache != CLUSTERING):
         raise ErreurDonnees("La régression linéaire simple utilise exactement une variable explicative.")
     X = preparer_X(df, variables)
 
@@ -340,6 +472,10 @@ def entrainer(df, tache, algo_cle, params, variables, cible=None, taille_test=0.
     if tache == CLUSTERING:
         if len(X) < 3:
             raise ErreurDonnees("Il faut au moins 3 lignes pour un clustering.")
+        if algo_cle == "kmeans" and params.get("k") == K_AUTO:
+            choix = choisir_nombre_groupes(X, params, standardiser, graine)
+            params = {**params, "k": choix["k"]}
+            resultat.update(params=dict(params), choix_k=choix)
         _verifier_reglages(algo, params, len(variables), len(X))
         modele = envelopper(creer_estimateur(algo_cle, tache, params, graine))
         etiquettes = modele.fit_predict(X)
@@ -359,6 +495,12 @@ def entrainer(df, tache, algo_cle, params, variables, cible=None, taille_test=0.
         X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=taille_test, random_state=graine, stratify=stratifier)
     except ValueError:  # jeu de test trop petit pour contenir chaque classe
         X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=taille_test, random_state=graine)
+    if selection_auto:
+        # Choix fait sur le seul jeu d'entraînement : le jeu de test reste inconnu du modèle.
+        choix = selectionner_variables(algo_cle, tache, X_train, y_train, params, standardiser, graine, cible)
+        variables = choix["variables"]
+        X, X_train, X_test = X[variables], X_train[variables], X_test[variables]
+        resultat.update(variables=list(variables), selection=choix)
 
     # Plus petits ensembles sur lesquels le modèle sera entraîné : le jeu d'entraînement et, avec la
     # validation croisée, chaque part d'entraînement (une part de test compte au plus ⌈n / plis⌉ lignes).
@@ -404,7 +546,7 @@ def predire(resultat: dict, X_nouveau: pd.DataFrame) -> np.ndarray:
     return y
 
 
-def trouver_meilleur(df, tache, variables, cible, nom_dataset="", progression=None):
+def trouver_meilleur(df, tache, variables, cible, nom_dataset="", progression=None, selection_auto=False):
     """Entraîne chaque algorithme adapté avec ses réglages par défaut et les classe du meilleur au moins bon.
 
     Jusqu'à 5 000 lignes, le classement repose sur la moyenne d'une validation croisée à 5 plis (plus fiable
@@ -414,7 +556,7 @@ def trouver_meilleur(df, tache, variables, cible, nom_dataset="", progression=No
     # Un problème de données arrête tout de suite, avec un seul message clair.
     preparer_X(df, variables)
     preparer_y(df, tache, cible, variables)
-    algos = algorithmes_adaptes(tache, len(variables), len(df))
+    algos = algorithmes_adaptes(tache, len(variables), len(df), selection_auto)
     plis = PLIS_RECHERCHE if len(df) <= LIGNES_MAX_VALIDATION_CROISEE else 0
     resultats, erreurs = [], []
     for i, algo in enumerate(algos):
@@ -422,7 +564,7 @@ def trouver_meilleur(df, tache, variables, cible, nom_dataset="", progression=No
             progression(i, len(algos), algo.nom)
         try:
             resultats.append(entrainer(df, tache, algo.cle, parametres_par_defaut(algo), variables, cible, 0.2, 42,
-                                       algo.standardiser, plis, nom_dataset))
+                                       algo.standardiser, plis, nom_dataset, selection_auto))
         except Exception as erreur:
             erreurs.append(f"{algo.nom} : {texte_erreur(erreur, ERREUR_ENTRAINEMENT)}")
     resultats.sort(key=score_de_classement, reverse=True)

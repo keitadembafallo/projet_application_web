@@ -19,24 +19,30 @@ AIDE_STANDARDISER = ("Met toutes les variables à la même échelle (moyenne 0, 
                      "qu'une autre à cause de son unité. Calculé sur le seul jeu d'entraînement.")
 
 
-def lancer(tache, algo, params, variables, cible, taille_test, graine, standardiser, plis, nom):
+def lancer(tache, algo, params, variables, cible, taille_test, graine, standardiser, plis, nom, selection_auto=False):
     try:
         with st.spinner(f"Entraînement de {algo.nom}…"):
             resultat = modeles.entrainer(df, tache, algo.cle, params, variables, cible, taille_test,
-                                         int(graine), standardiser, plis, s.nom_dataset)
+                                         int(graine), standardiser, plis, s.nom_dataset, selection_auto)
     except Exception as erreur:  # message lisible plutôt qu'une trace Python
         st.error(f"Entraînement impossible : {donnees.texte_erreur(erreur, modeles.ERREUR_ENTRAINEMENT)}")
         return
-    nom = interface.nom_unique(nom.strip() or algo.nom, s.resultats)
+    nom = (nom.strip() or algo.nom).replace("{k}", str(resultat["params"].get("k", "")))
+    nom = interface.nom_unique(nom, s.resultats)
     s.resultats = {**s.resultats, nom: resultat}
     s.dernier_modele = nom
-    etat.annoncer(f"Modèle « {nom} » entraîné.")
+    annonce = f"Modèle « {nom} » entraîné."
+    if resultat.get("choix_k"):
+        annonce += f" {resultat['choix_k']['k']} groupes retenus automatiquement."
+    elif resultat.get("selection"):
+        annonce += f" {len(resultat['variables'])} variable(s) retenue(s) automatiquement."
+    etat.annoncer(annonce)
     st.rerun()
 
 
 if objectif == PREDIRE:
-    cible, tache, variables = interface.choisir_cible_et_variables(df, "modele")
-    algos = modeles.algorithmes_adaptes(tache, len(variables), len(df))
+    cible, tache, variables, selection_auto = interface.choisir_cible_et_variables(df, "modele")
+    algos = modeles.algorithmes_adaptes(tache, len(variables), len(df), selection_auto)
     algo = st.radio("Méthode", algos, format_func=lambda a: a.nom, captions=[a.quand_utiliser for a in algos],
                     key=etat.cle("algo_" + "_".join(a.cle for a in algos)))
     if len(df) > modeles.SVM_LIGNES_MAX and tache in modeles.CATALOGUE["svm"].taches:
@@ -57,10 +63,10 @@ if objectif == PREDIRE:
 
     g, d = st.columns(2)
     if g.button("Entraîner", type="primary", icon=":material/play_arrow:", disabled=not variables, width="stretch"):
-        lancer(tache, algo, params, variables, cible, taille_test, graine, standardiser, plis, nom)
+        lancer(tache, algo, params, variables, cible, taille_test, graine, standardiser, plis, nom, selection_auto)
     if d.button("Je ne sais pas quelle méthode choisir", icon=":material/help:", disabled=not variables, width="stretch",
                 help="Essaie toutes les méthodes adaptées et garde la meilleure."):
-        interface.lancer_recherche(df, tache, variables, cible)
+        interface.lancer_recherche(df, tache, variables, cible, selection_auto)
         if s.recherche:
             st.switch_page("vues/comparaison.py")
 
@@ -68,16 +74,22 @@ else:
     utilisables = interface.colonnes_utilisables(df)
     variables = interface.choisir_variables(utilisables, [c for c in utilisables if c != s.cible], etat.cle("groupes_variables"))
     interface.signaler_texte(df, utilisables)
-    k = st.number_input("Nombre de groupes", 2, 20, 3, key=etat.cle("groupes_k"))
+    AUTO, MANUEL = "Automatique (recommandé)", "Je choisis"
+    mode_k = st.radio("Nombre de groupes", [AUTO, MANUEL], horizontal=True, key=etat.cle("groupes_mode_k"),
+                      help="Automatique : l'application essaie de 2 à 10 groupes et retient le nombre qui donne les "
+                           "groupes les plus nets (score de silhouette le plus élevé).")
+    k = modeles.K_AUTO if mode_k == AUTO else st.number_input("Nombre de groupes k", 2, 20, 3, key=etat.cle("groupes_k"))
+    if mode_k == AUTO:
+        st.caption("Le nombre de groupes retenu vous sera indiqué avec les résultats.")
     algo = modeles.CATALOGUE["kmeans"]
 
     with st.expander("Options avancées"):
         iterations = st.number_input("Itérations maximum", 10, 2000, 300,
                                      help="Nombre maximum de fois où les groupes sont recalculés avant de s'arrêter.")
         standardiser = st.checkbox("Standardiser les variables", value=True, key="std_groupes", help=AIDE_STANDARDISER)
-        params = {"k": int(k), "iterations_max": int(iterations), "n_initialisations": 10}
+        params = {"k": k if k == modeles.K_AUTO else int(k), "iterations_max": int(iterations), "n_initialisations": 10}
         cle_coude = (s.version, tuple(variables), standardiser)  # le calcul ne vaut que pour ces choix
-        if st.button("Méthode du coude", disabled=not variables,
+        if mode_k == MANUEL and st.button("Méthode du coude", disabled=not variables,
                      help="Calcule la qualité des groupes pour 2 à 10 groupes, pour vous aider à choisir leur nombre."):
             try:
                 X = modeles.preparer_X(df, variables)
@@ -93,13 +105,13 @@ else:
             except Exception as erreur:
                 generique = "les groupes n'ont pas pu être calculés sur ces données."
                 st.error(f"Calcul impossible : {donnees.texte_erreur(erreur, generique)}")
-        if s.get("coude") and s["coude"]["cle"] == cle_coude:
+        if mode_k == MANUEL and s.get("coude") and s["coude"]["cle"] == cle_coude:
             st.plotly_chart(graphiques.coude(s["coude"]["tableau"]), width="stretch")
             st.caption("Retenez le nombre de groupes où l'inertie (la dispersion à l'intérieur des groupes) cesse de baisser "
                        "nettement, le « coude », et où la silhouette (la netteté des groupes) est élevée.")
 
     if st.button("Trouver les groupes", type="primary", icon=":material/play_arrow:", disabled=not variables):
-        lancer(CLUSTERING, algo, params, variables, None, 0.2, 42, standardiser, 0, f"Groupes (k = {k})")
+        lancer(CLUSTERING, algo, params, variables, None, 0.2, 42, standardiser, 0, "Groupes (k = {k})")
 
 if s.resultats:
     st.divider()
@@ -107,4 +119,4 @@ if s.resultats:
     noms = list(s.resultats)
     choisi = st.selectbox("Modèle affiché", noms, index=noms.index(s.dernier_modele) if s.dernier_modele in noms else len(noms) - 1)
     interface.afficher_resultat(choisi, s.resultats[choisi])
-interface.etape_suivante("vues/export.py", "5. Export")
+interface.etape_suivante("vues/comparer.py", "Comparer les modèles")

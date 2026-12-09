@@ -65,7 +65,7 @@ def test_json_imbrique_et_dates():
 
 
 @pytest.mark.parametrize("nom, contenu, attendu", [
-    ("f.xls", b"\xd0\xcf\x11\xe0abime", "xlsx"),
+    ("f.xls", b"\xd0\xcf\x11\xe0abime", "abîmé"),
     ("f.xlsx", b"pas un classeur", "abîmé"),
 ])
 def test_fichier_illisible_message_en_francais(nom, contenu, attendu):
@@ -272,6 +272,7 @@ def test_progression_coude_et_archive_lies_aux_donnees_courantes():
     at.switch_page("vues/modele.py").run()
     _bouton(at, "Entraîner").click().run()
     at.segmented_control[0].set_value("Trouver des groupes").run()
+    next(r for r in at.radio if r.label == "Nombre de groupes").set_value("Je choisis").run()
     _bouton(at, "Méthode du coude").click().run()
     assert _coude_affiche(at)
     at.switch_page("vues/export.py").run()
@@ -282,9 +283,107 @@ def test_progression_coude_et_archive_lies_aux_donnees_courantes():
     at.selectbox[0].set_value("Wine (classification / clustering, propre)")
     _bouton(at, "Charger ce jeu d'exemple").click().run()
     progression = [m.value for m in at.sidebar.markdown if m.value.startswith(("✅", ":gray["))]
-    assert progression[-1] == ":gray[○ Au moins un modèle entraîné]"  # le modèle d'Iris ne compte pas pour Wine
+    assert progression[-1] == ":gray[○ Au moins un modèle entraîné]"
+    assert at.session_state.resultats == {}  # les modèles d'Iris sont effacés : pas de confusion avec Wine
     at.switch_page("vues/modele.py").run()
     at.segmented_control[0].set_value("Trouver des groupes").run()
+    next(r for r in at.radio if r.label == "Nombre de groupes").set_value("Je choisis").run()
     assert not _coude_affiche(at)  # le coude d'Iris n'est plus affiché
     at.switch_page("vues/export.py").run()
     assert not any(b.label == "Télécharger l'archive ZIP" for b in at.get("download_button"))
+
+
+# ------------------------------------------------ nombre de groupes automatique
+def test_nombre_de_groupes_choisi_par_la_silhouette():
+    df = donnees.charger_exemple("Wine (classification / clustering, propre)")
+    variables = [c for c in df.columns if c != "target"]
+    r = modeles.entrainer(df, CLUSTERING, "kmeans", {"k": modeles.K_AUTO}, variables)
+    choix = r["choix_k"]
+    tableau = choix["tableau"]
+    assert list(tableau["k"]) == list(range(2, 11))
+    assert choix["k"] == int(tableau.loc[tableau["Silhouette"].idxmax(), "k"]) == r["params"]["k"] == 3
+    assert r["metriques"]["Groupes"] == 3 and choix["k_coude"] == 3
+    assert interpretation.interpreter(r)["phrases"][0].startswith("**3 groupes retenus automatiquement.**")
+    assert "Nombre de groupes" in graphiques.figures_resultat(r) and "Nombre de groupes" in interpretation.LECTURE
+
+
+def test_coude_sur_une_courbe_nette():
+    tableau = pd.DataFrame({"k": [2, 3, 4, 5, 6], "Inertie": [400.0, 100.0, 90.0, 82.0, 76.0], "Silhouette": [0.4, 0.7, 0.5, 0.4, 0.3]})
+    assert evaluation.k_du_coude(tableau) == 3
+    assert evaluation.choisir_k(tableau)["k"] == 3
+    assert evaluation.k_du_coude(tableau.head(2)) is None
+
+
+def test_nombre_de_groupes_auto_sur_tres_peu_de_lignes():
+    df = pd.DataFrame({"a": [0.0, 0.1, 5.0, 5.1], "b": [0.0, 0.2, 5.0, 5.2]})
+    r = modeles.entrainer(df, CLUSTERING, "kmeans", {"k": modeles.K_AUTO}, ["a", "b"])
+    assert r["params"]["k"] in (2, 3)
+
+
+# ------------------------------------------------ variables choisies automatiquement
+def _diabete():
+    df = donnees.charger_exemple("Diabetes (régression, propre)")
+    return df, [c for c in df.columns if c != "target"]
+
+
+@pytest.mark.parametrize("cle, regle", [("reg_lin_simple", modeles.CORRELATION), ("arbre_decision", modeles.TOUTES),
+                                        ("reseau_neurones", modeles.INFORMATION), ("reg_lin_multiple", modeles.PAS_A_PAS)])
+def test_regle_de_selection_par_methode(cle, regle):
+    df, variables = _diabete()
+    r = modeles.entrainer(df, REGRESSION, cle, {}, variables, "target", selection_auto=True)
+    choix = r["selection"]
+    assert choix["regle"] == regle and choix["explication"]
+    assert r["variables"] == choix["variables"] and list(r["X_train"].columns) == r["variables"]
+    assert set(r["variables"]) | set(choix["retirees"]) == set(variables)
+    if regle == modeles.TOUTES:
+        assert r["variables"] == variables
+    if regle == modeles.CORRELATION:
+        assert r["variables"] == ["bmi"]  # la plus corrélée à la progression du diabète
+    if regle == modeles.PAS_A_PAS:
+        assert 1 <= len(r["variables"]) < len(variables) and "bmi" in r["variables"]
+    assert len(modeles.predire(r, df[variables].head(3))) == 3  # on prédit encore à partir de toutes les colonnes
+
+
+def test_selection_ne_regarde_pas_le_jeu_de_test():
+    df, variables = _diabete()
+    r = modeles.entrainer(df, REGRESSION, "reg_lin_multiple", {}, variables, "target", selection_auto=True)
+    abime = df.copy()
+    abime.loc[r["X_test"].index, "target"] = 0.0  # changer le jeu de test ne change pas le choix
+    autre = modeles.entrainer(abime, REGRESSION, "reg_lin_multiple", {}, variables, "target", selection_auto=True)
+    assert autre["variables"] == r["variables"]
+
+
+def test_meilleur_modele_avec_selection_propose_la_regression_simple():
+    df, variables = _diabete()
+    assert "reg_lin_simple" in [a.cle for a in modeles.algorithmes_adaptes(REGRESSION, len(variables), len(df), True)]
+    classement, erreurs = modeles.trouver_meilleur(df, REGRESSION, variables, "target", selection_auto=True)
+    assert not erreurs and all(r.get("selection") for r in classement)
+    assert "Variables choisies automatiquement" in export.rapport_markdown({"m": classement[0]}, "Diabetes", [])
+
+
+# ------------------------------------------------------------ fichiers Excel
+def test_excel_a_plusieurs_feuilles():
+    a, b = pd.DataFrame({"x": [1, 2]}), pd.DataFrame({"y": [3.5, 4.5], "z": ["u", "v"]})
+    contenu = export.en_excel({"Notes": a, "Données": b})
+    assert donnees.feuilles_excel("f.xlsx", contenu) == ["Notes", "Données"]
+    assert donnees.feuilles_excel("f.csv", b"a,b") == []
+    assert list(donnees.lire_fichier("f.xlsx", contenu).columns) == ["x"]
+    assert list(donnees.lire_fichier("f.xlsx", contenu, feuille="Données").columns) == ["y", "z"]
+    assert list(donnees.lire_fichier("f.xlsm", contenu).columns) == ["x"]
+
+
+def test_page_modele_annonce_les_choix_automatiques():
+    at = _charger("Wine (classification / clustering, propre)")
+    at.switch_page("vues/modele.py").run()
+    at.segmented_control[0].set_value("Trouver des groupes").run()
+    _bouton(at, "Trouver les groupes").click().run()
+    assert not at.exception
+    assert "Groupes (k = 3)" in at.session_state.resultats
+    assert any("3 groupes retenus automatiquement" in m.value for m in [*at.success, *at.warning, *at.error])
+
+    at.segmented_control[0].set_value("Prédire une variable").run()
+    _bouton(at, "Entraîner").click().run()
+    assert not at.exception
+    assert any(i.value.startswith("**Variables retenues automatiquement") for i in at.info)
+    at.switch_page("vues/comparer.py").run()
+    assert not at.exception and any(m.value.startswith("Meilleur modèle") for m in at.success)

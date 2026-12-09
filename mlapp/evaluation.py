@@ -111,6 +111,30 @@ def methode_coude(fabrique, X, k_max=10) -> pd.DataFrame:
     return pd.DataFrame(lignes)
 
 
+def k_du_coude(tableau: pd.DataFrame, inertie_un_groupe: float | None = None) -> int | None:
+    """Nombre de groupes au « coude » de la courbe d'inertie : le point le plus éloigné de la droite qui joint
+    le premier et le dernier point, les deux axes ramenés entre 0 et 1. ``inertie_un_groupe`` (dispersion totale
+    des données) ajoute le point k = 1, d'où part la courbe. None s'il y a moins de 3 points."""
+    k, inertie = tableau["k"].to_numpy(float), tableau["Inertie"].to_numpy(float)
+    if inertie_un_groupe is not None:
+        k, inertie = np.r_[1.0, k], np.r_[float(inertie_un_groupe), inertie]
+    etendue = inertie.max() - inertie.min()
+    if len(k) < 3 or not etendue:
+        return None
+    x, y = (k - k[0]) / (k[-1] - k[0]), (inertie - inertie.min()) / etendue
+    # Distance à la droite qui va de (0, y[0]) à (1, y[-1]).
+    distances = np.abs((y[-1] - y[0]) * x - y + y[0]) / np.hypot(y[-1] - y[0], 1)
+    return int(k[int(np.argmax(distances))])
+
+
+def choisir_k(tableau: pd.DataFrame, inertie_un_groupe: float | None = None) -> dict:
+    """Nombre de groupes retenu : celui dont la silhouette est la plus élevée (les groupes les plus nets).
+    Le coude de l'inertie est donné à titre de comparaison."""
+    meilleure = tableau.loc[tableau["Silhouette"].idxmax()]
+    return {"k": int(meilleure["k"]), "silhouette": float(meilleure["Silhouette"]),
+            "k_coude": k_du_coude(tableau, inertie_un_groupe), "k_min": int(tableau["k"].min()), "k_max": int(tableau["k"].max())}
+
+
 def tableau_comparatif(resultats: dict) -> pd.DataFrame:
     """Une ligne par modèle entraîné, avec ses métriques de test."""
     lignes = []

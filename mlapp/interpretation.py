@@ -30,6 +30,10 @@ LECTURE = {
     "Groupes": "Chaque point est une ligne de vos données, colorée selon son groupe ; les croix marquent le centre "
                "de chaque groupe. Avec plus de deux variables, les données sont projetées sur un plan (ACP), "
                "ce qui peut rapprocher en apparence des groupes distincts.",
+    "Nombre de groupes": "Pour chaque nombre de groupes essayé : l'inertie (en bleu, la dispersion à l'intérieur des "
+                         "groupes, qui baisse toujours quand on ajoute des groupes) et la silhouette (en orange, la "
+                         "netteté des groupes). Le nombre retenu, en pointillés, est celui où la silhouette est la plus "
+                         "haute ; le « coude » est l'endroit où l'inertie cesse de baisser nettement.",
     "Variables": "Les variables en haut sont celles qui comptent le plus dans les prédictions du modèle.",
     "Apprentissage": "Montre l'erreur du modèle à chaque étape de l'apprentissage : la courbe doit descendre puis "
                      "se stabiliser.",
@@ -130,6 +134,19 @@ def _variables_qui_recopient_la_cible(r: dict) -> list[str]:
     return [v for v in r["variables"] if meme_information(X[v], y, tv.detecter_type(X[v]), type_y)]
 
 
+def phrase_nombre_groupes(choix: dict) -> str:
+    """Explique le nombre de groupes retenu automatiquement (voir modeles.choisir_nombre_groupes)."""
+    k, coude = choix["k"], choix.get("k_coude")
+    phrase = (f"**{k} groupes retenus automatiquement.** Parmi {choix['k_min']} à {choix['k_max']} groupes essayés, "
+              f"c'est avec {k} que les groupes sont les plus nets (silhouette la plus élevée : {nombre(choix['silhouette'])}).")
+    if coude == k:
+        phrase += " La méthode du coude indique aussi ce nombre."
+    elif coude is not None:
+        phrase += (f" La méthode du coude indiquerait plutôt {coude} groupes : vous pouvez essayer ce nombre "
+                   "en choisissant vous-même le nombre de groupes.")
+    return phrase
+
+
 def _groupes(r: dict) -> dict:
     tailles = pd.Series(r["etiquettes"]).value_counts().sort_index()
     silhouette = r["metriques"].get("Silhouette")
@@ -142,6 +159,9 @@ def _groupes(r: dict) -> dict:
                     FAIBLE: "Les groupes se chevauchent beaucoup : ils sont peut-être artificiels."}[niveau]
                    + f" (Silhouette : {nombre(silhouette)}. Cette note va de −1 à 1 ; plus elle est proche de 1, "
                      "plus chaque ligne ressemble à son groupe et diffère des autres.)"]
+    choix = r.get("choix_k")
+    if choix:
+        phrases.insert(0, phrase_nombre_groupes(choix))
     total = int(tailles.sum())
     phrases.append(f"{len(tailles)} groupes : " + " ; ".join(
         f"groupe {groupe} : {n} lignes ({pourcentage(n / total)})" for groupe, n in tailles.items()) + ".")

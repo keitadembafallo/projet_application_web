@@ -32,18 +32,18 @@ def _cat(serie: pd.Series) -> pd.Series:
 
 # ---------------------------------------------------------------- exploration
 def histogramme(df, colonne, couleur=None, classes=30):
-    fig = px.histogram(df, x=colonne, color=_cat(df[couleur]) if couleur else None, nbins=classes, marginal="box", barmode="overlay",
+    fig = px.histogram(df, x=colonne, color=_cat(df[couleur]) if couleur else None, nbins=classes, barmode="overlay",
                        opacity=0.75 if couleur else 1)
     return _style(fig, f"Distribution de « {colonne} »")
 
 
-def boite(df, colonnes, groupe=None):
-    if groupe:
-        fig = px.box(df, x=df[groupe].astype(str), y=colonnes[0], color=df[groupe].astype(str), points="outliers")
-        fig.update_layout(xaxis_title=groupe, showlegend=False)
-        return _style(fig, f"« {colonnes[0]} » selon « {groupe} »")
-    fig = go.Figure([go.Box(y=df[c], name=c, boxpoints="outliers") for c in colonnes])
-    return _style(fig, "Boîtes à moustaches").update_layout(showlegend=False)
+def moyennes(df, valeur, groupe):
+    """Une barre par catégorie : la moyenne de la variable numérique, écrite sur la barre."""
+    tableau = df.groupby(df[groupe].astype(str))[valeur].mean().rename_axis(groupe).reset_index(name="Moyenne")
+    fig = px.bar(tableau, x=groupe, y="Moyenne", text=tableau["Moyenne"].map(lambda m: f"{m:.2f}".replace(".", ",")))
+    fig.update_traces(marker_color=BLEU)
+    fig.update_layout(yaxis_title=f"Moyenne de « {valeur} »")
+    return _style(fig, f"Moyenne de « {valeur} » selon « {groupe} »").update_xaxes(type="category")
 
 
 def nuage(df, x, y, couleur=None, tendance=False):
@@ -57,10 +57,11 @@ def nuage(df, x, y, couleur=None, tendance=False):
     return _style(fig, f"« {y} » en fonction de « {x} »")
 
 
-def correlation(df, methode="pearson"):
-    matrice = df.select_dtypes(include="number").corr(method=methode).round(2)
+def correlation(colonnes: pd.DataFrame):
+    """Matrice de corrélation de Pearson (colonnes préparées par evaluation.donnees_correlation)."""
+    matrice = colonnes.corr().round(2)
     fig = px.imshow(matrice, text_auto=len(matrice) <= 15, color_continuous_scale="RdBu_r", zmin=-1, zmax=1, aspect="auto")
-    return _style(fig, f"Matrice de corrélation ({methode})", hauteur=max(430, 32 * len(matrice) + 140))
+    return _style(fig, "Matrice de corrélation", hauteur=max(430, 32 * len(matrice) + 140))
 
 
 def barres(df, colonne, groupe=None, maximum=25):
@@ -82,13 +83,13 @@ def genre_exploration(df, colonnes, types) -> str:
     nombres = sum((types.get(c) or tv.detecter_type(df[c])) == tv.NOMBRE for c in colonnes)
     if len(colonnes) == 1:
         return "Histogramme" if nombres else "Barres"
-    return {2: "Nuage de points", 1: "Boîtes par catégorie", 0: "Barres groupées"}[nombres]
+    return {2: "Nuage de points", 1: "Moyenne par catégorie", 0: "Barres groupées"}[nombres]
 
 
 def exploration(df, colonnes, types):
     genre = genre_exploration(df, colonnes, types)
     if genre == "Histogramme":
-        return histogramme(df, colonnes[0])  # avec la boîte à moustaches au-dessus
+        return histogramme(df, colonnes[0])
     if genre == "Barres":
         return barres(df, colonnes[0])
     if genre == "Nuage de points":
@@ -96,7 +97,7 @@ def exploration(df, colonnes, types):
     if genre == "Barres groupées":
         return barres(df, *colonnes)
     nombre = [c for c in colonnes if (types.get(c) or tv.detecter_type(df[c])) == tv.NOMBRE]
-    return boite(df, nombre, [c for c in colonnes if c not in nombre][0])
+    return moyennes(df, nombre[0], [c for c in colonnes if c not in nombre][0])
 
 
 def camembert(df, colonne, maximum=10):
@@ -105,12 +106,6 @@ def camembert(df, colonne, maximum=10):
         compte = pd.concat([compte.head(maximum - 1), pd.Series({"Autres": compte.iloc[maximum - 1:].sum()})])
     fig = px.pie(values=compte.values, names=compte.index, hole=0.45)
     return _style(fig, f"Répartition de « {colonne} »")
-
-
-def matrice_nuages(df, colonnes, couleur=None):
-    fig = px.scatter_matrix(df, dimensions=colonnes, color=_cat(df[couleur]) if couleur else None, opacity=0.6)
-    fig.update_traces(diagonal_visible=False, marker=dict(size=3))
-    return _style(fig, "Matrice de nuages de points", hauteur=max(500, 170 * len(colonnes)))
 
 
 def manquantes(df):
@@ -269,14 +264,6 @@ def validation_croisee(cv: dict):
     fig = go.Figure([go.Bar(x=details.index, y=details[c], name=c) for c in details.columns if c in ("R²", "Exactitude", "F1")])
     fig.update_layout(barmode="group", yaxis_title="Score")
     return _style(fig, f"Scores par pli (validation croisée à {cv['plis']} plis)", hauteur=360)
-
-
-def comparaison(tableau: pd.DataFrame, metrique: str, plus_grand_meilleur=True):
-    donnees = tableau.dropna(subset=[metrique]).sort_values(metrique, ascending=plus_grand_meilleur)
-    fig = px.bar(donnees, x=metrique, y="Modèle", orientation="h", text=donnees[metrique].round(3))
-    fig.update_traces(marker_color=BLEU)
-    fig.update_layout(yaxis=dict(categoryorder="array", categoryarray=donnees["Modèle"].tolist()))
-    return _style(fig, f"Comparaison des modèles — {metrique}", hauteur=max(340, 34 * len(donnees) + 140))
 
 
 def figures_resultat(r) -> dict[str, go.Figure]:

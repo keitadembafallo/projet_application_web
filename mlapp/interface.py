@@ -57,6 +57,7 @@ def afficher_resultat(nom: str, r: dict, prefixe: str = "res") -> None:
     st.caption(f"{r['algorithme']} · {r['dataset']} · "
                f"{r['n_train']} lignes d'entraînement" + (f", {r['n_test']} de test" if r["n_test"] else "")
                + f" · entraîné en {r['duree']:.2f} s")
+    st.caption(f"Variables utilisées : {', '.join(r['variables'])}")
     afficher_interpretation(r)
     figures = graphiques.figures_resultat(r)
     figure_cv = figures.pop("Validation croisée", None)
@@ -135,12 +136,12 @@ def lancer_recherche(df, tache: str, variables: list, cible: str) -> None:
 
 
 def afficher_recherche() -> None:
-    """Gagnant de la dernière recherche, expliqué, avec « Garder ce modèle » ; classement complet dans « Détails »."""
+    """Gagnant de la dernière recherche, expliqué, avec « Garder ce modèle », puis le classement complet."""
     s = st.session_state
     recherche = s.get("recherche")
     if not recherche:
         return
-    classement, tache = recherche["classement"], recherche["tache"]
+    classement = recherche["classement"]
     for erreur in recherche["erreurs"]:
         st.error(erreur)
     if not classement:
@@ -165,12 +166,24 @@ def afficher_recherche() -> None:
         s.dernier_modele = nom
         recherche["garde"] = nom
         st.rerun()
-    with st.expander("Détails"):
-        tableau = evaluation.tableau_comparatif({f"{i}. {r['algorithme']}": r for i, r in enumerate(classement, 1)})
-        metrique = evaluation.METRIQUE_PRINCIPALE[tache][0]
-        metrique = f"{metrique} (CV)" if f"{metrique} (CV)" in tableau else metrique
-        st.plotly_chart(graphiques.comparaison(tableau, metrique), width="stretch", key="recherche_comparaison")
-        st.dataframe(tableau.drop(columns=["Tâche", "Jeu de données", "Cible"]).round(4), hide_index=True, width="stretch")
+    st.write("**Toutes les méthodes essayées**, de la meilleure à la moins bonne")
+    afficher_classement({r["algorithme"]: r for r in classement}, mettre_en_avant=False)
+
+
+def afficher_classement(resultats: dict, mettre_en_avant: bool = True) -> None:
+    """Modèles d'une même tâche en chiffres, du meilleur au moins bon ; toutes les métriques dans un bloc replié."""
+    tableau = evaluation.tableau_resume(resultats)
+    if mettre_en_avant:
+        principale = tableau.columns[1]
+        st.success(f"Meilleur modèle : **{tableau.iloc[0]['Modèle']}** ({principale} : {tableau.iloc[0][principale]})",
+                   icon=":material/trophy:")
+    phrase = evaluation.phrase_resume(resultats)
+    if phrase:
+        st.caption(phrase)
+    st.dataframe(tableau, hide_index=True, width="stretch")
+    with st.expander("Toutes les métriques"):
+        complet = evaluation.tableau_comparatif(resultats).set_index("Modèle").loc[tableau["Modèle"]].reset_index()
+        st.dataframe(complet.drop(columns=["Tâche"]).dropna(axis=1, how="all").round(4), hide_index=True, width="stretch")
 
 
 def nom_unique(base: str, existants) -> str:
@@ -229,10 +242,24 @@ def choisir_cible_et_variables(df, prefixe: str):
             st.page_link("vues/donnees.py", label="Aller à la page Données", icon=":material/database:")
             st.stop()
     utilisables = [c for c in colonnes_utilisables(df) if c != cible]
-    variables = st.multiselect("Variables utilisées pour prédire", utilisables, default=utilisables,
-                               key=etat.cle(f"{prefixe}_variables_{cible}"))
+    variables = choisir_variables(utilisables, utilisables, etat.cle(f"{prefixe}_variables_{cible}"))
     signaler_texte(df, utilisables, cible)
     return cible, tache, variables
+
+
+def choisir_variables(utilisables: list, defaut: list, cle: str) -> list:
+    """Toutes les variables par défaut (comme le rôle « Entrée » de SPSS), annoncées en une ligne ;
+    on peut en retirer dans un bloc replié."""
+    ligne = st.empty()  # écrite après le bloc replié, pour refléter le choix
+    with st.expander("Choisir les variables (options avancées)"):
+        variables = st.multiselect("Variables utilisées", utilisables, default=defaut, key=cle,
+                                   placeholder="Choisissez des variables")
+    if variables:
+        ligne.write(f"Le modèle utilisera : {interpretation.liste_courte(variables)}")
+    else:
+        ligne.warning("Aucune variable choisie : ajoutez-en au moins une dans « Choisir les variables ».",
+                      icon=":material/warning:")
+    return variables
 
 
 def etape_suivante(page: str, titre: str) -> None:

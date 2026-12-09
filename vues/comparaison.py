@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from mlapp import etat, evaluation, graphiques, interface
+from mlapp import etat, evaluation, interface
 from mlapp.modeles import CLASSIFICATION, CLUSTERING, REGRESSION
 
 st.title("Trouver le meilleur modèle")
@@ -23,28 +23,15 @@ st.subheader("Comparer vos modèles entraînés")
 if not s.resultats:
     st.info("Aucun modèle entraîné pour l'instant. Gardez le meilleur modèle ci-dessus ou entraînez-en un dans la page Modèle.")
 else:
-    tableau = evaluation.tableau_comparatif(s.resultats)
-    taches_presentes = [t for t in (CLASSIFICATION, REGRESSION, CLUSTERING) if t in tableau["Tâche"].values]
+    taches_presentes = [t for t in (CLASSIFICATION, REGRESSION, CLUSTERING) if any(r["tache"] == t for r in s.resultats.values())]
     tache_vue = st.segmented_control("Tâche", taches_presentes, default=taches_presentes[0], label_visibility="collapsed") or taches_presentes[0]
-    vue = tableau[tableau["Tâche"] == tache_vue].dropna(axis=1, how="all")
-    groupes = vue.groupby(["Jeu de données", "Cible"]).ngroups
-    if groupes > 1:
+    du_type = {nom: r for nom, r in s.resultats.items() if r["tache"] == tache_vue}
+    if len({(r["dataset"], r["cible"]) for r in du_type.values()}) > 1:
         st.warning("Ces modèles n'ont pas tous le même jeu de données ou la même cible : leurs scores ne sont pas directement comparables.")
-
-    metriques = [c for c in vue.columns if c in ("R²", "MAE", "RMSE", "MSE", "Exactitude", "F1", "Précision", "Rappel", "AUC",
-                                                 "Silhouette", "Inertie", "Davies-Bouldin", "Calinski-Harabasz") or c.endswith("(CV)")]
-    principale = evaluation.METRIQUE_PRINCIPALE[tache_vue][0]
-    metrique = st.selectbox("Métrique de classement", metriques, index=metriques.index(principale) if principale in metriques else 0)
-    plus_grand = metrique.replace(" (CV)", "") not in interface.SENS_INVERSE
-    vue = vue.sort_values(metrique, ascending=not plus_grand)
-
-    meilleur = vue.iloc[0]
-    st.success(f"Meilleur modèle selon {metrique} : **{meilleur['Modèle']}** ({meilleur[metrique]:.4g})", icon=":material/trophy:")
-    st.plotly_chart(graphiques.comparaison(vue, metrique, plus_grand), width="stretch")
-    st.dataframe(vue.drop(columns=["Tâche"]).round(4), hide_index=True, width="stretch")
+    interface.afficher_classement(du_type)
 
     st.subheader("Détail d'un modèle")
-    choisi = st.selectbox("Modèle", vue["Modèle"].tolist())
+    choisi = st.selectbox("Modèle", evaluation.tableau_resume(du_type)["Modèle"].tolist())
     interface.afficher_resultat(choisi, s.resultats[choisi], prefixe="cmp")
 
     st.divider()

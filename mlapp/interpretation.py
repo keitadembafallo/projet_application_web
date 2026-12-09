@@ -34,14 +34,14 @@ LECTURE = {
     "Apprentissage": "Montre l'erreur du modèle à chaque étape de l'apprentissage : la courbe doit descendre puis "
                      "se stabiliser.",
     # Page Exploration
-    "Histogramme": "Chaque barre compte les lignes dont la valeur tombe dans un intervalle. Au-dessus, la boîte à "
-                   "moustaches résume la distribution : le trait central est la médiane, la boîte contient la moitié "
-                   "des valeurs, les points isolés sont des valeurs extrêmes.",
+    "Histogramme": "Chaque barre compte les lignes dont la valeur tombe dans un intervalle. Les barres les plus "
+                   "hautes montrent les valeurs les plus fréquentes ; des barres isolées loin des autres signalent "
+                   "des valeurs extrêmes.",
     "Barres": "Chaque barre compte les lignes d'une catégorie ; le pourcentage est sa part du total.",
     "Nuage de points": "Chaque point est une ligne de vos données. Si les points forment une ligne qui monte ou "
                        "descend, les deux variables sont liées.",
-    "Boîtes par catégorie": "Une boîte par catégorie : le trait central est la médiane, la boîte contient la moitié "
-                            "des valeurs. Des boîtes à des hauteurs différentes montrent que la catégorie compte.",
+    "Moyenne par catégorie": "Chaque barre donne la moyenne de la variable numérique pour une catégorie. Des barres "
+                             "de hauteurs différentes montrent que la catégorie compte.",
     "Barres groupées": "Pour chaque catégorie en abscisse, une barre par catégorie de la seconde variable. "
                        "Des proportions qui changent d'un groupe à l'autre montrent un lien entre les deux.",
     "Validation croisée": "Le modèle est entraîné et testé plusieurs fois sur des parts différentes des données. "
@@ -164,11 +164,10 @@ def lire_exploration(df: pd.DataFrame, colonnes: list, types: dict) -> str:
         phrase = _parts_par_groupe(donnees, *colonnes)
     else:
         groupe, valeur = categories[0], nombres[0]
-        medianes = donnees.groupby(donnees[groupe].astype(str))[valeur].median().sort_values()
-        phrase = (f"« {valeur} » est le plus élevé quand « {groupe} » vaut « {medianes.index[-1]} » "
-                  f"(médiane {nombre(medianes.iloc[-1])}) et le plus bas quand il vaut « {medianes.index[0]} » "
-                  f"(médiane {nombre(medianes.iloc[0])}). La médiane est la valeur du milieu : "
-                  "la moitié des lignes sont au-dessus, l'autre moitié en dessous.")
+        moyennes = donnees.groupby(donnees[groupe].astype(str))[valeur].mean().sort_values()
+        phrase = (f"« {valeur} » est le plus élevé quand « {groupe} » vaut « {moyennes.index[-1]} » "
+                  f"(moyenne {nombre(moyennes.iloc[-1])}) et le plus bas quand il vaut « {moyennes.index[0]} » "
+                  f"(moyenne {nombre(moyennes.iloc[0])}).")
     manquantes = len(df) - len(donnees)
     if manquantes:
         phrase += f" {manquantes} ligne(s) avec une valeur manquante ne sont pas représentées."
@@ -198,3 +197,27 @@ def _parts_par_groupe(donnees: pd.DataFrame, a: str, b: str) -> str:
         return f"Toutes les lignes ont « {a} » = « {parts.index[0]} »."
     return (f"La part de « {b} » = « {frequente} » va de {pourcentage(parts.iloc[0])} (quand « {a} » vaut "
             f"« {parts.index[0]} ») à {pourcentage(parts.iloc[-1])} (quand « {a} » vaut « {parts.index[-1]} »).")
+
+
+def enumerer(noms: list) -> str:
+    """« a », « a » et « b », « a », « b » et « c »."""
+    entre = [f"« {n} »" for n in noms]
+    return entre[0] if len(entre) == 1 else ", ".join(entre[:-1]) + " et " + entre[-1]
+
+
+def liste_courte(noms: list, maximum: int = 8) -> str:
+    """« age, fare, sex_male » ; au-delà de ``maximum`` noms : les premiers puis « et N autres »."""
+    if len(noms) <= maximum:
+        return ", ".join(noms)
+    reste = len(noms) - maximum
+    return ", ".join(noms[:maximum]) + f" et {reste} autre" + ("s" if reste > 1 else "")
+
+
+def hors_matrice(exclues: list, avec_cible: bool) -> str:
+    """Phrase sous la matrice de corrélation pour les catégories qu'elle ne peut pas montrer."""
+    pluriel = len(exclues) > 1
+    debut = (f"{enumerer(exclues)} ne figure{'nt' if pluriel else ''} pas dans la matrice "
+             f"({'catégories' if pluriel else 'catégorie'} à plus de deux valeurs, sans ordre) : ")
+    if avec_cible:
+        return debut + f"{'leur' if pluriel else 'son'} lien avec la variable à prédire est mesuré dans le tableau ci-dessus."
+    return debut + f"choisissez une variable à prédire pour mesurer {'leur' if pluriel else 'son'} lien avec elle."

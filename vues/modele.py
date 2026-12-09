@@ -66,8 +66,7 @@ if objectif == PREDIRE:
 
 else:
     utilisables = interface.colonnes_utilisables(df)
-    variables = st.multiselect("Variables utilisées", utilisables, default=[c for c in utilisables if c != s.cible],
-                               key=etat.cle("groupes_variables"))
+    variables = interface.choisir_variables(utilisables, [c for c in utilisables if c != s.cible], etat.cle("groupes_variables"))
     interface.signaler_texte(df, utilisables)
     k = st.number_input("Nombre de groupes", 2, 20, 3, key=etat.cle("groupes_k"))
     algo = modeles.CATALOGUE["kmeans"]

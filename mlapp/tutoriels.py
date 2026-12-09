@@ -10,13 +10,16 @@ En bas de chaque page, « Étape suivante → » vous emmène plus loin.
    depuis scikit-learn, OpenML ou une adresse web, ou créez vos propres données. Vérifiez ensuite le type
    de chaque variable dans le tableau « Vos variables ».
 2. **Exploration** — choisissez une ou deux variables : l'application affiche le graphique adapté à leur type
-   et une phrase pour le lire. Les autres vues (statistiques, corrélations, ACP, valeurs manquantes…) sont
-   dans le bloc « Autres vues ».
+   (histogramme, barres, nuage de points, moyenne par catégorie, barres groupées) et une phrase pour le lire.
+   Dans « Autres vues », l'onglet « Liens entre variables » classe les variables selon la force de leur lien avec
+   la variable à prédire, de 0 (aucun lien) à 1 (lien parfait), et montre la matrice de corrélation.
 3. **Préparation** — l'application repère les problèmes (colonnes inutiles, colonne qui recopie la variable à
-   prédire, valeurs manquantes, doublons, valeurs extrêmes, catégories à transformer) et propose une correction
-   pour chacun. Décochez ce que vous refusez, puis appliquez ; un seul « Annuler » défait l'ensemble.
+   prédire, valeurs manquantes, doublons, valeurs extrêmes, catégories à transformer). « Préparer mes données »
+   les corrige en un clic ; un seul « Annuler » défait l'ensemble. Les options avancées permettent de choisir
+   chaque correction.
 4. **Modèle** — choisissez « Prédire une variable » ou « Trouver des groupes ». Le type de la variable à prédire
-   décide de la tâche et seules les méthodes adaptées sont proposées. Les résultats sont expliqués en phrases.
+   décide de la tâche et seules les méthodes adaptées sont proposées. Toutes les variables utilisables sont prises ;
+   « Choisir les variables » permet d'en retirer. Les résultats sont expliqués en phrases.
    Vous hésitez ? « Trouver le meilleur modèle » essaie toutes les méthodes adaptées et garde la meilleure.
 5. **Export** — téléchargez les données préparées, les résultats, les prédictions, les graphiques et les modèles.
 
@@ -28,7 +31,7 @@ Il est deviné automatiquement ; corrigez-le dans la page Données si besoin.
 | Type | Ce que c'est | Exemples | Ce que l'application en fait |
 |---|---|---|---|
 | **Nombre** | une quantité mesurable | âge, prix, température | histogramme ; manquants complétés par la médiane ; à prédire : régression |
-| **Catégorie** | des groupes sans ordre | sexe, ville, couleur | barres ; manquants complétés par la valeur la plus fréquente ; transformée en colonnes 0/1 ; à prédire : classification |
+| **Catégorie** | des groupes sans ordre | sexe, ville, couleur | barres ; manquants remplacés par la catégorie « Inconnu » ; transformée en colonnes 0/1 ; à prédire : classification |
 | **Catégorie ordonnée** | des groupes avec un ordre | petit < moyen < grand, classe 1 < 2 < 3 | comme une catégorie, mais codée 0, 1, 2… dans l'ordre |
 | **Identifiant** | une valeur unique par ligne | numéro de passager, nom | ignorée : elle n'aide pas à prédire |
 

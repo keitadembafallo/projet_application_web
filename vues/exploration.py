@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from mlapp import donnees, etat, graphiques, interface, interpretation
+from mlapp import donnees, etat, evaluation, graphiques, interface, interpretation
 from mlapp import types_variables as tv
 
 st.title("Exploration")
@@ -30,8 +30,8 @@ teintes = [c for c in df.columns if df[c].nunique() <= 12]
 indice_teinte = teintes.index(s.cible) + 1 if s.cible in teintes else 0
 
 with st.expander("Autres vues"):
-    stats, correlations, matrice, acp, manquantes, circulaire = st.tabs(
-        ["Statistiques", "Corrélations", "Matrice de nuages", "Projection ACP", "Valeurs manquantes", "Diagramme circulaire"])
+    stats, liens, acp, manquantes, circulaire = st.tabs(
+        ["Statistiques", "Liens entre variables", "Projection ACP", "Valeurs manquantes", "Diagramme circulaire"])
 
     with stats:
         st.dataframe(df.head(200), width="stretch", height=260)
@@ -45,26 +45,28 @@ with st.expander("Autres vues"):
             st.caption("L'écart-type mesure la dispersion autour de la moyenne. L'asymétrie est proche de 0 quand les "
                        "valeurs se répartissent de façon équilibrée autour de la moyenne.")
 
-    with correlations:
-        if len(numeriques) < 2:
-            st.info("Il faut au moins deux variables numériques.")
+    with liens:
+        if s.cible in df.columns:
+            st.write(f"**Variables les plus liées à « {s.cible} »**")
+            st.dataframe(evaluation.force_des_liens(df, types, s.cible), hide_index=True, width="stretch",
+                         column_config={"Force du lien": st.column_config.NumberColumn(format="%.2f")})
+            st.caption("La force du lien va de 0 (aucun lien) à 1 (lien parfait). Elle se calcule différemment selon "
+                       "le type des variables, mais se lit toujours de la même façon.")
         else:
-            methode = st.radio("Coefficient", ["pearson", "spearman"], horizontal=True,
-                               captions=["lien en ligne droite", "lien qui monte ou descend toujours (rangs)"])
-            st.plotly_chart(graphiques.correlation(df, methode), width="stretch")
+            st.info("Choisissez une variable à prédire (page Préparation ou Modèle) pour voir quelles variables y sont "
+                    "le plus liées.")
+        colonnes_matrice, exclues = evaluation.donnees_correlation(df, types, s.cible)
+        st.write("**Matrice de corrélation**")
+        if colonnes_matrice.shape[1] < 2:
+            st.info("Il faut au moins deux variables numériques (ou à deux valeurs) pour la matrice de corrélation.")
+        else:
+            st.plotly_chart(graphiques.correlation(colonnes_matrice), width="stretch")
             st.caption("Chaque case va de −1 (l'une monte quand l'autre descend) à 1 (elles montent ensemble) ; "
-                       "0 signifie aucun lien.")
-
-    with matrice:
-        if len(numeriques) < 2:
-            st.info("Il faut au moins deux variables numériques.")
-        else:
-            choisies = st.multiselect("Variables (2 à 6)", numeriques, default=numeriques[:4], max_selections=6)
-            couleur = st.selectbox("Colorer selon", [None] + teintes, index=indice_teinte, format_func=lambda v: v or "Aucune",
-                                   key="couleur_matrice")
-            if len(choisies) >= 2:
-                st.plotly_chart(graphiques.matrice_nuages(df, choisies, couleur), width="stretch")
-                st.caption("Un nuage de points pour chaque paire de variables.")
+                       "0 signifie aucun lien. Une catégorie à deux valeurs compte comme 0 ou 1 ; son nom indique la valeur "
+                       "qui compte pour 1, par exemple « sex (male = 1) ». Une catégorie ordonnée compte comme 0, 1, 2… "
+                       "dans l'ordre.")
+        if exclues:
+            st.caption(interpretation.hors_matrice(exclues, s.cible in df.columns))
 
     with acp:
         if len(numeriques) < 2:

@@ -37,6 +37,9 @@ Il est deviné automatiquement ; corrigez-le dans la page Données si besoin.
 
 Une colonne de nombres entiers avec 5 valeurs différentes ou moins (0/1, 1 à 5…) est vue comme une catégorie.
 
+Valeurs manquantes : une colonne vide à plus de 50 % est retirée ; si les lignes sans valeur font au plus 5 %
+des données, ces lignes sont retirées ; sinon les cases vides sont complétées comme l'indique le tableau.
+
 ### Quelle tâche choisir ?
 
 | Vous voulez prédire… | Tâche | Exemple |

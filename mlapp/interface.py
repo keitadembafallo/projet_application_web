@@ -8,7 +8,9 @@ from sklearn.linear_model import LinearRegression
 
 from . import etat, evaluation, graphiques, interpretation
 from . import types_variables as tv
-from .modeles import CLASSIFICATION, CLUSTERING, REGRESSION, Algorithme, modele_final, predire, tache_pour_type, trouver_meilleur
+from .donnees import texte_erreur
+from .modeles import (CLASSIFICATION, CLUSTERING, ERREUR_ENTRAINEMENT, REGRESSION, Algorithme, modele_final, predire,
+                      tache_pour_type, trouver_meilleur)
 
 SENS_INVERSE = {"MAE", "MSE", "RMSE", "Inertie", "Davies-Bouldin"}  # plus petit = meilleur
 
@@ -87,7 +89,8 @@ def afficher_resultat(nom: str, r: dict, prefixe: str = "res") -> None:
                         st.success(f"Classe prédite pour **{r['cible']}** : **{prediction}**")
                         if hasattr(r["modele"], "predict_proba"):
                             proba = r["modele"].predict_proba(saisie[r["variables"]].astype(float))[0]
-                            st.dataframe(pd.DataFrame({"Classe": r["classes"], "Probabilité": proba.round(4)}), hide_index=True)
+                            classes = [r["classes"][int(i)] for i in r["modele"].classes_]  # celles vues à l'entraînement
+                            st.dataframe(pd.DataFrame({"Classe": classes, "Probabilité": proba.round(4)}), hide_index=True)
 
     with st.expander("Détails techniques"):
         st.write("**Scores sur le jeu de test** (entre parenthèses : l'écart avec le jeu d'entraînement)")
@@ -120,6 +123,11 @@ def afficher_resultat(nom: str, r: dict, prefixe: str = "res") -> None:
             st.dataframe(pd.DataFrame({"Terme": r["variables"], "Coefficient": modele.coef_}), hide_index=True)
 
 
+def _cle_recherche(tache: str, cible: str) -> tuple:
+    """Une recherche ne vaut que pour ces données (version) et cette variable à prédire."""
+    return st.session_state.version, tache, cible
+
+
 def lancer_recherche(df, tache: str, variables: list, cible: str) -> None:
     """Entraîne tous les algorithmes adaptés et garde le classement dans la session (page « Trouver le meilleur modèle »)."""
     s = st.session_state
@@ -127,19 +135,23 @@ def lancer_recherche(df, tache: str, variables: list, cible: str) -> None:
     try:
         classement, erreurs = trouver_meilleur(df, tache, variables, cible, s.nom_dataset,
                                                lambda i, n, nom: barre.progress(i / n, f"{nom}…"))
-    except ValueError as erreur:
+    except Exception as erreur:
         barre.empty()
-        st.error(f"Recherche impossible : {erreur}")
+        st.error(f"Recherche impossible : {texte_erreur(erreur, ERREUR_ENTRAINEMENT)}")
         return
     barre.empty()
-    s.recherche = {"classement": classement, "erreurs": erreurs, "tache": tache, "cible": cible, "garde": None}
+    s.recherche = {"classement": classement, "erreurs": erreurs, "tache": tache, "cible": cible, "garde": None,
+                   "cle": _cle_recherche(tache, cible)}
 
 
-def afficher_recherche() -> None:
-    """Gagnant de la dernière recherche, expliqué, avec « Garder ce modèle », puis le classement complet."""
+def afficher_recherche(tache: str, cible: str) -> None:
+    """Gagnant de la dernière recherche, expliqué, avec « Garder ce modèle », puis le classement complet.
+
+    Rien n'est affiché si la recherche a été faite sur d'autres données ou pour une autre variable à prédire.
+    """
     s = st.session_state
     recherche = s.get("recherche")
-    if not recherche:
+    if not recherche or recherche.get("cle") != _cle_recherche(tache, cible):
         return
     classement = recherche["classement"]
     for erreur in recherche["erreurs"]:
@@ -226,6 +238,11 @@ def choisir_cible_et_variables(df, prefixe: str):
     cible = st.selectbox("Variable à prédire", candidates, index=candidates.index(s.cible) if s.cible in candidates else len(candidates) - 1,
                          key=etat.cle(f"{prefixe}_cible"))
     s.cible = cible
+    if cible in df.attrs.get("valeurs_modifiees", []):
+        st.warning(f"Pendant une préparation faite quand « {cible} » n'était pas la variable à prédire, certaines de ses "
+                   "valeurs ont été complétées ou ramenées à une limite : le modèle apprendrait en partie des valeurs "
+                   "inventées. Pour la prédire, revenez aux données d'origine (page Préparation) et préparez-les "
+                   f"avec « {cible} » comme variable à prédire.", icon=":material/warning:")
     tache = tache_pour_type(_type(df, cible))
     if tache == CLASSIFICATION:
         st.write("Vous prédisez une catégorie : c'est une **classification**.")

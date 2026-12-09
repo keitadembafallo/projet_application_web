@@ -48,7 +48,7 @@ def detecter_type(serie: pd.Series) -> str:
         return CATEGORIE
     if est_numerique(serie) and valeurs.nunique() <= 5 and (valeurs == valeurs.round()).all():
         return CATEGORIE
-    return NOMBRE
+    return NOMBRE if est_numerique(serie) else CATEGORIE  # autre forme (date…) : jamais un nombre
 
 
 def detecter_types(df: pd.DataFrame) -> dict:

@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 
 from . import types_variables as tv
+from .donnees import ErreurDonnees
 
 
 def supprimer_colonnes(df, colonnes):
@@ -62,7 +63,7 @@ def traiter_manquantes(df, colonnes, strategie, constante=None):
         elif strategie == "constante":
             valeur = pd.to_numeric(constante, errors="coerce") if numerique else str(constante)
             if numerique and pd.isna(valeur):
-                raise ValueError(f"« {constante} » n'est pas un nombre (colonne {colonne}).")
+                raise ErreurDonnees(f"« {constante} » n'est pas un nombre (colonne {colonne}).")
         else:
             raise ValueError(f"Stratégie inconnue : {strategie}")
         df[colonne] = df[colonne].fillna(valeur)
@@ -96,6 +97,8 @@ def traiter_aberrantes(df, colonnes, methode="iqr", seuil=1.5, action="plafonner
     a_supprimer = pd.Series(False, index=df.index)
     for colonne in colonnes:
         masque, bas, haut = masque_aberrantes(df[colonne], methode, seuil)
+        if pd.isna(bas) or pd.isna(haut):  # moins de deux valeurs : aucune limite calculable
+            continue
         valeurs = df[colonne].dropna()
         if action == "plafonner" and (valeurs == valeurs.round()).all():
             bas, haut = int(round(float(bas))), int(round(float(haut)))  # des entiers restent des entiers
@@ -140,17 +143,6 @@ def normaliser(df, colonnes, methode="standard"):
             raise ValueError(f"Méthode inconnue : {methode}")
         df[colonne] = (x - centre) / (echelle if echelle else 1.0)
     return df, f"Normalisation « {methode} » de {len(colonnes)} colonne(s)"
-
-
-def convertir_type(df, colonne, type_cible):
-    df = df.copy()
-    if type_cible == "nombre":
-        df[colonne] = pd.to_numeric(df[colonne], errors="coerce")
-    elif type_cible == "texte":
-        df[colonne] = df[colonne].astype("string").astype(object).where(df[colonne].notna(), np.nan)
-    else:
-        raise ValueError(f"Type inconnu : {type_cible}")
-    return df, f"Conversion de « {colonne} » en {type_cible}"
 
 
 # --------------------------------------------------------------------------
@@ -335,13 +327,23 @@ def appliquer_recommandations(df, types, recommandations):
 
     Les doublons sont retirés en premier, sur les données de départ : c'est là qu'ils ont été comptés.
     """
-    depart, messages = df, []
+    depart, messages, modifiees = df, [], set()
     for r in sorted(recommandations, key=lambda r: r.code != "doublons"):
+        if len(df) == 0:  # plus aucune ligne : refusé juste après la boucle
+            break
         df, message = _executer(df, r)
         if message:
             messages.append(message)
-    if df.empty:
-        raise ValueError("Ces corrections supprimeraient toutes les lignes : elles n'ont pas été appliquées.")
+            if r.parametres.get("strategie") not in (None, "supprimer_lignes") or r.parametres.get("action") == "plafonner":
+                modifiees.add(r.colonne)
+    if df.shape[1] == 0:
+        raise ErreurDonnees("Ces corrections retireraient toutes les colonnes : elles n'ont pas été appliquées.")
+    if len(df) == 0:
+        raise ErreurDonnees("Ces corrections supprimeraient toutes les lignes : elles n'ont pas été appliquées.")
+    # Colonnes dont des valeurs ont été complétées ou ramenées à une limite : si l'une devient plus tard la
+    # variable à prédire, le modèle apprendrait en partie des valeurs inventées (voir la page Modèle).
+    modifiees |= set(depart.attrs.get("valeurs_modifiees", []))
+    df.attrs["valeurs_modifiees"] = sorted(c for c in modifiees if c in df.columns)
     # Mémorise les colonnes déjà traitées pour les valeurs extrêmes : après plafonnement, l'écart-type
     # diminue et de « nouvelles » valeurs extrêmes apparaîtraient à chaque diagnostic.
     traitees = set(depart.attrs.get("extremes_traites", [])) | {r.colonne for r in recommandations if r.code == "extremes"}
@@ -390,14 +392,15 @@ def diagnostiquer(df, types, cible=None) -> list[Recommandation]:
             sim, _ = _executer(sim, r)
 
     # 8 (préparée ici) : doublons comptés sur les données de départ uniquement, et retirés en premier.
-    # Un doublon créé ensuite par le plafonnement des valeurs extrêmes n'est donc jamais proposé.
+    # Après une préparation, ils restent proposés mais ne sont plus cochés : le plafonnement des valeurs
+    # extrêmes peut en créer, et « Préparer mes données » ne doit pas revenir pour eux.
     doublons = None
-    n = 0 if df.attrs.get("doublons_verifies") else int(df.duplicated().sum())
+    n = int(df.duplicated().sum())
     if n:
-        peu = n <= 0.05 * len(df)
+        peu = n <= 0.05 * len(df) and not df.attrs.get("doublons_verifies")
         message = (f"{n} ligne(s) en double : les garder donnerait trop de poids à ces lignes." if peu else
-                   f"{n} lignes identiques : ce sont peut-être des cas réels différents (par exemple deux passagers "
-                   "au même profil). Cochez pour les retirer.")
+                   f"{_nombre(n, 'ligne identique', 'lignes identiques')} : ce sont peut-être des cas réels différents "
+                   "(par exemple deux passagers au même profil). Cochez pour les retirer.")
         doublons = Recommandation("doublons", None, message, "supprimer_doublons", {"n": n}, cochee_par_defaut=peu)
         if peu:
             sim, _ = supprimer_doublons(sim)
@@ -408,13 +411,17 @@ def diagnostiquer(df, types, cible=None) -> list[Recommandation]:
     def explicatives():
         return [c for c in sim.columns if c != cible]
 
+    def retirer_constantes():
+        for c in explicatives():
+            if sim[c].nunique() <= 1:
+                retirer("constante", c, f"« {c} » est vide : elle n'apporte aucune information." if sim[c].isna().all()
+                        else f"« {c} » n'a qu'une seule valeur : elle n'apporte aucune information.")
+
     # 1 à 4 : colonnes inutilisables
     for c in explicatives():
         if types[c] == tv.IDENTIFIANT:
             retirer("identifiant", c, f"« {c} » est un identifiant : il n'aide pas à prédire.")
-    for c in explicatives():
-        if sim[c].nunique() <= 1:
-            retirer("constante", c, f"« {c} » n'a qu'une seule valeur : elle n'apporte aucune information.")
+    retirer_constantes()
     for c in explicatives():
         part = sim[c].isna().mean()
         if part > 0.5:
@@ -425,10 +432,12 @@ def diagnostiquer(df, types, cible=None) -> list[Recommandation]:
             retirer("modalites", c, f"« {c} » compte {n} valeurs différentes : trop pour former des groupes utiles.")
 
     # 5 : fuite de données
-    if cible is not None:
-        for c in explicatives():
-            if meme_information(sim[c], sim[cible], types[c], types[cible]):
+    def retirer_fuites(colonnes):
+        for c in colonnes:
+            if cible is not None and meme_information(sim[c], sim[cible], types[c], types[cible]):
                 retirer("fuite", c, f"« {c} » reproduit exactement la variable à prédire : la garder fausserait les résultats.")
+
+    retirer_fuites(explicatives())
 
     # 6 : colonnes redondantes (on garde la première, ou celle qui est numérique)
     for garde, retiree in _redondances(sim, explicatives(), types):
@@ -437,8 +446,11 @@ def diagnostiquer(df, types, cible=None) -> list[Recommandation]:
     # 7 et 8 : lignes
     if cible is not None and sim[cible].isna().any():
         n = int(sim[cible].isna().sum())
-        ajouter(Recommandation("cible_manquante", cible, f"{n} ligne(s) sans valeur pour « {cible} » : on ne peut pas apprendre "
-                               "sur ces lignes.", "traiter_manquantes", {"colonnes": [cible], "strategie": "supprimer_lignes"}))
+        vide = n == len(sim)  # retirer ces lignes viderait le tableau : le reste du diagnostic se fait sans
+        message = (f"« {cible} » n'a aucune valeur : elle ne peut pas être prédite. Choisissez une autre variable à "
+                   "prédire." if vide else f"{n} ligne(s) sans valeur pour « {cible} » : on ne peut pas apprendre sur ces lignes.")
+        ajouter(Recommandation("cible_manquante", cible, message, "traiter_manquantes",
+                               {"colonnes": [cible], "strategie": "supprimer_lignes"}), simuler=not vide)
     if doublons:
         ajouter(doublons, simuler=False)  # déjà simulé au départ
 
@@ -449,7 +461,7 @@ def diagnostiquer(df, types, cible=None) -> list[Recommandation]:
         if not n:
             continue
         if n <= SEUIL_LIGNES_MANQUANTES * len(df):
-            ajouter(Recommandation("manquantes", c, f"« {c} » : {_nombre(n, 'ligne')} sans valeur (moins de 5 % des données), "
+            ajouter(Recommandation("manquantes", c, f"« {c} » : {_nombre(n, 'ligne')} sans valeur (au plus 5 % des données), "
                                    "à retirer.", "traiter_manquantes", {"colonnes": [c], "strategie": "supprimer_lignes"}))
             continue
         methode = methodes_manquantes(types[c], tv.est_numerique(sim[c]))[0]
@@ -459,6 +471,10 @@ def diagnostiquer(df, types, cible=None) -> list[Recommandation]:
                        f"catégorie « {INCONNU} » : les modèles n'acceptent pas les cases vides, et « {INCONNU} » garde "
                        "l'information que la valeur manquait.")
         ajouter(Recommandation("manquantes", c, message, "traiter_manquantes", {"colonnes": [c], "strategie": methode}))
+    if sim.empty:  # toutes les lignes seraient retirées : la préparation le refusera avec un message clair
+        return recommandations
+    # Une colonne peut n'avoir plus qu'une valeur une fois des lignes retirées.
+    retirer_constantes()
 
     # 10 : valeurs extrêmes (nombres uniquement), plafonnées à 3 écarts-types de la moyenne
     for c in explicatives():
@@ -482,10 +498,12 @@ def diagnostiquer(df, types, cible=None) -> list[Recommandation]:
             ajouter(Recommandation("encodage", c, f"« {c} » : à coder 0, 1, 2… dans l'ordre {apercu}.",
                                    "encoder", {"colonnes": [c], "methode": "etiquettes"}))
 
-    # 6 bis : les nouvelles colonnes 0/1 peuvent se recouper (Titanic : adult_male_True et who_man).
+    # 5 et 6 bis : une nouvelle colonne 0/1 peut recopier la variable à prédire, ou une autre colonne
+    # (Titanic : adult_male_True et who_man).
     nouvelles = [c for c in explicatives() if c not in df.columns]
     if nouvelles:
         types.update({c: tv.detecter_type(sim[c]) for c in nouvelles})
+        retirer_fuites(nouvelles)
         for garde, retiree in _redondances(sim, explicatives(), types, set(nouvelles)):
             retirer("redondance", retiree, f"Une fois transformée, « {retiree} » donne la même information que « {garde} » : "
                                            "une seule suffit.")

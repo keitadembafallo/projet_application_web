@@ -16,7 +16,7 @@ if len(df) > 5000:
     st.info("Jeu de données volumineux : la recherche peut demander une à deux minutes.", icon=":material/schedule:")
 if st.button("Trouver le meilleur modèle", type="primary", icon=":material/trophy:", disabled=not variables):
     interface.lancer_recherche(df, tache, variables, cible)
-interface.afficher_recherche()
+interface.afficher_recherche(tache, cible)
 
 st.divider()
 st.subheader("Comparer vos modèles entraînés")
@@ -26,8 +26,9 @@ else:
     taches_presentes = [t for t in (CLASSIFICATION, REGRESSION, CLUSTERING) if any(r["tache"] == t for r in s.resultats.values())]
     tache_vue = st.segmented_control("Tâche", taches_presentes, default=taches_presentes[0], label_visibility="collapsed") or taches_presentes[0]
     du_type = {nom: r for nom, r in s.resultats.items() if r["tache"] == tache_vue}
-    if len({(r["dataset"], r["cible"]) for r in du_type.values()}) > 1:
-        st.warning("Ces modèles n'ont pas tous le même jeu de données ou la même cible : leurs scores ne sont pas directement comparables.")
+    if len({(r["dataset"], r["cible"], r["n_train"] + r["n_test"]) for r in du_type.values()}) > 1:
+        st.warning("Ces modèles n'ont pas tous le même jeu de données, la même cible ou le même nombre de lignes (une "
+                   "préparation a pu en retirer) : leurs scores ne sont pas directement comparables.")
     interface.afficher_classement(du_type)
 
     st.subheader("Détail d'un modèle")

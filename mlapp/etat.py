@@ -11,7 +11,8 @@ PROFONDEUR_ANNULATION = 10
 
 def initialiser() -> None:
     valeurs = {"df": None, "df_origine": None, "nom_dataset": "", "historique": [], "pile": [],
-               "resultats": {}, "types": {}, "cible": None, "cible_suggeree": None, "tache_suggeree": None, "version": 0, "dernier_modele": None, "recherche": None}
+               "resultats": {}, "types": {}, "cible": None, "tache_suggeree": None, "version": 0, "dernier_modele": None,
+               "recherche": None}
     for cle, valeur in valeurs.items():
         st.session_state.setdefault(cle, valeur)
 
@@ -21,17 +22,27 @@ def definir_dataset(df, nom: str, cible: str | None = None, tache: str | None = 
     s = st.session_state
     s.df, s.df_origine, s.nom_dataset = df, df.copy(), nom
     s.historique, s.pile = [], []
-    s.cible_suggeree, s.tache_suggeree = cible, tache
+    s.tache_suggeree = tache
     s.types = types_variables.detecter_types(df)
     s.cible = cible if cible in df.columns else None
     s.recherche = None  # « meilleur modèle » calculé sur l'ancien jeu
     s.version += 1  # invalide les widgets liés à l'ancien jeu de données
 
 
+def _type_garde(colonne) -> str | None:
+    """Type choisi pour une colonne, s'il convient encore à ses valeurs : après « Annuler », une colonne
+    convertie en nombre peut redevenir du texte, et « Nombre » ne lui convient plus."""
+    s = st.session_state
+    type_variable = s.types.get(colonne)
+    if type_variable == types_variables.NOMBRE and not types_variables.est_numerique(s.df[colonne]):
+        return None
+    return type_variable
+
+
 def _synchroniser_types() -> None:
     """Détecte le type des colonnes nouvelles, oublie les disparues, garde les choix de l'utilisateur."""
     s = st.session_state
-    s.types = {c: s.types.get(c) or types_variables.detecter_type(s.df[c]) for c in s.df.columns}
+    s.types = {c: _type_garde(c) or types_variables.detecter_type(s.df[c]) for c in s.df.columns}
     if s.cible not in s.df.columns:
         s.cible = None
 
@@ -82,8 +93,10 @@ def donnees_pretes() -> bool:
 def progression() -> list[tuple[str, bool]]:
     """Étapes du parcours et leur état, pour la barre latérale."""
     s = st.session_state
+    # Les modèles d'un autre jeu de données restent comparables et exportables, mais ne comptent pas ici.
+    modele = s.df is not None and any(r["dataset"] == s.nom_dataset for r in s.resultats.values())
     return [("Données chargées", s.df is not None), ("Données prêtes", donnees_pretes()),
-            ("Au moins un modèle entraîné", bool(s.resultats))]
+            ("Au moins un modèle entraîné", modele)]
 
 
 def exiger_donnees():

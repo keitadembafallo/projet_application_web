@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from mlapp import etat, evaluation, graphiques, interface, modeles
+from mlapp import donnees, etat, evaluation, graphiques, interface, modeles
 from mlapp.modeles import CLUSTERING
 
 st.title("Modèle")
@@ -25,7 +25,7 @@ def lancer(tache, algo, params, variables, cible, taille_test, graine, standardi
             resultat = modeles.entrainer(df, tache, algo.cle, params, variables, cible, taille_test,
                                          int(graine), standardiser, plis, s.nom_dataset)
     except Exception as erreur:  # message lisible plutôt qu'une trace Python
-        st.error(f"Entraînement impossible : {erreur}")
+        st.error(f"Entraînement impossible : {donnees.texte_erreur(erreur, modeles.ERREUR_ENTRAINEMENT)}")
         return
     nom = interface.nom_unique(nom.strip() or algo.nom, s.resultats)
     s.resultats = {**s.resultats, nom: resultat}
@@ -76,20 +76,25 @@ else:
                                      help="Nombre maximum de fois où les groupes sont recalculés avant de s'arrêter.")
         standardiser = st.checkbox("Standardiser les variables", value=True, key="std_groupes", help=AIDE_STANDARDISER)
         params = {"k": int(k), "iterations_max": int(iterations), "n_initialisations": 10}
+        cle_coude = (s.version, tuple(variables), standardiser)  # le calcul ne vaut que pour ces choix
         if st.button("Méthode du coude", disabled=not variables,
                      help="Calcule la qualité des groupes pour 2 à 10 groupes, pour vous aider à choisir leur nombre."):
             try:
                 X = modeles.preparer_X(df, variables)
+                if len(X) < 3:
+                    raise donnees.ErreurDonnees("Il faut au moins 3 lignes pour un clustering.")
                 if standardiser:
                     from sklearn.preprocessing import StandardScaler
                     X = StandardScaler().fit_transform(X)
                 with st.spinner("Calcul pour 2 à 10 groupes…"):
                     fabrique = lambda n: modeles.creer_estimateur("kmeans", CLUSTERING, {**params, "k": n}, 42)
-                    s["coude"] = evaluation.methode_coude(fabrique, X.to_numpy() if hasattr(X, "to_numpy") else X)
+                    s["coude"] = {"cle": cle_coude,
+                                  "tableau": evaluation.methode_coude(fabrique, X.to_numpy() if hasattr(X, "to_numpy") else X)}
             except Exception as erreur:
-                st.error(str(erreur))
-        if s.get("coude") is not None:
-            st.plotly_chart(graphiques.coude(s["coude"]), width="stretch")
+                generique = "les groupes n'ont pas pu être calculés sur ces données."
+                st.error(f"Calcul impossible : {donnees.texte_erreur(erreur, generique)}")
+        if s.get("coude") and s["coude"]["cle"] == cle_coude:
+            st.plotly_chart(graphiques.coude(s["coude"]["tableau"]), width="stretch")
             st.caption("Retenez le nombre de groupes où l'inertie (la dispersion à l'intérieur des groupes) cesse de baisser "
                        "nettement, le « coude », et où la silhouette (la netteté des groupes) est élevée.")
 

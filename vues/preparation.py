@@ -4,7 +4,7 @@ import dataclasses
 
 import streamlit as st
 
-from mlapp import etat, export, interface
+from mlapp import donnees, etat, export, interface
 from mlapp import pretraitement as pt
 from mlapp import types_variables as tv
 
@@ -13,7 +13,7 @@ df = etat.exiger_donnees()
 s = st.session_state
 st.write("L'application repère les problèmes de vos données et les corrige pour vous en un clic.")
 
-options = [None] + list(df.columns)
+options = [None] + [c for c in df.columns if s.types.get(c) != tv.IDENTIFIANT]  # comme dans la page Modèle
 s.cible = st.selectbox("Variable à prédire (facultatif)", options, index=options.index(s.cible) if s.cible in options else 0,
                        format_func=lambda c: "Aucune" if c is None else c, key=etat.cle("cible_preparation"),
                        help="La colonne que vous voulez prédire. Elle n'est jamais retirée ni transformée ; elle sert à "
@@ -25,7 +25,12 @@ b.metric("Colonnes", df.shape[1])
 c.metric("Valeurs manquantes", int(df.isna().sum().sum()))
 d.metric("Lignes en double", int(df.duplicated().sum()))
 
-recommandations = pt.diagnostiquer(df, s.types, s.cible)
+try:
+    recommandations = pt.diagnostiquer(df, s.types, s.cible)
+except Exception:  # filet de sécurité : pas de trace Python ; l'historique reste utilisable plus bas
+    recommandations = None
+    st.error("Le diagnostic automatique n'a pas pu analyser ces données. Vérifiez le type de chaque variable dans la "
+             "page Données, ou annulez la dernière opération ci-dessous.")
 
 
 def appliquer(choisies, notes):
@@ -33,7 +38,8 @@ def appliquer(choisies, notes):
     try:
         nouveau, messages = pt.appliquer_recommandations(df, s.types, choisies)
     except Exception as erreur:
-        st.error(f"Corrections impossibles : {erreur}")
+        generique = "une correction n'a pas pu être appliquée à ces données."
+        st.error(f"Corrections impossibles : {donnees.texte_erreur(erreur, generique)}")
         return
     if messages:
         etat.appliquer(nouveau, f"Préparation ({len(messages)} correction(s)) : " + " ; ".join(messages))
@@ -58,7 +64,9 @@ else:
     compte_rendu = None
 
 # Vue simple : un résumé et un seul bouton, qui applique les corrections recommandées.
-if not recommandations:
+if recommandations is None:
+    recommandations = []
+elif not recommandations:
     st.success("Vos données sont prêtes : passez à l'étape suivante, en bas de la page.", icon=":material/check_circle:")
 else:
     if not pt.indispensables(recommandations):

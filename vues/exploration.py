@@ -11,7 +11,8 @@ s = st.session_state
 types = s.types
 
 choix = [c for c in df.columns if types.get(c) != tv.IDENTIFIANT]
-colonnes = st.multiselect("Choisissez une ou deux variables", choix, default=[s.cible] if s.cible in choix else choix[:1],
+cible = s.cible if s.cible in choix else None  # un identifiant n'est pas une variable à prédire (page Modèle)
+colonnes = st.multiselect("Choisissez une ou deux variables", choix, default=[cible] if cible in choix else choix[:1],
                           max_selections=2, key=etat.cle("exploration_variables"),
                           help="Le graphique est choisi selon le type des variables (voir la page Données). "
                                "Les identifiants ne sont pas proposés.")
@@ -27,7 +28,7 @@ numeriques = donnees.colonnes_numeriques(df)
 categories = [c for c in df.columns if types.get(c) in (tv.CATEGORIE, tv.CATEGORIE_ORDONNEE)]
 # Colonnes utilisables pour colorer : peu de valeurs distinctes.
 teintes = [c for c in df.columns if df[c].nunique() <= 12]
-indice_teinte = teintes.index(s.cible) + 1 if s.cible in teintes else 0
+indice_teinte = teintes.index(cible) + 1 if cible in teintes else 0
 
 with st.expander("Autres vues"):
     stats, liens, acp, manquantes, circulaire = st.tabs(
@@ -46,16 +47,16 @@ with st.expander("Autres vues"):
                        "valeurs se répartissent de façon équilibrée autour de la moyenne.")
 
     with liens:
-        if s.cible in df.columns:
-            st.write(f"**Variables les plus liées à « {s.cible} »**")
-            st.dataframe(evaluation.force_des_liens(df, types, s.cible), hide_index=True, width="stretch",
+        if cible is not None:
+            st.write(f"**Variables les plus liées à « {cible} »**")
+            st.dataframe(evaluation.force_des_liens(df, types, cible), hide_index=True, width="stretch",
                          column_config={"Force du lien": st.column_config.NumberColumn(format="%.2f")})
             st.caption("La force du lien va de 0 (aucun lien) à 1 (lien parfait). Elle se calcule différemment selon "
                        "le type des variables, mais se lit toujours de la même façon.")
         else:
             st.info("Choisissez une variable à prédire (page Préparation ou Modèle) pour voir quelles variables y sont "
                     "le plus liées.")
-        colonnes_matrice, exclues = evaluation.donnees_correlation(df, types, s.cible)
+        colonnes_matrice, exclues = evaluation.donnees_correlation(df, types, cible)
         st.write("**Matrice de corrélation**")
         if colonnes_matrice.shape[1] < 2:
             st.info("Il faut au moins deux variables numériques (ou à deux valeurs) pour la matrice de corrélation.")
@@ -66,19 +67,25 @@ with st.expander("Autres vues"):
                        "qui compte pour 1, par exemple « sex (male = 1) ». Une catégorie ordonnée compte comme 0, 1, 2… "
                        "dans l'ordre.")
         if exclues:
-            st.caption(interpretation.hors_matrice(exclues, s.cible in df.columns))
+            st.caption(interpretation.hors_matrice(exclues, cible is not None))
 
     with acp:
         if len(numeriques) < 2:
             st.info("Il faut au moins deux variables numériques.")
         else:
-            choisies = st.multiselect("Variables", numeriques, default=[c for c in numeriques if c != s.cible], key="variables_acp")
+            choisies = st.multiselect("Variables", numeriques, key="variables_acp",
+                                      default=[c for c in numeriques if c != cible and types.get(c) != tv.IDENTIFIANT])
             couleur = st.selectbox("Colorer selon", [None] + teintes, index=indice_teinte, format_func=lambda v: v or "Aucune",
                                    key="couleur_acp")
             st.caption("L'ACP (analyse en composantes principales) résume toutes les variables en 2 axes qui gardent "
                        "le plus d'information possible : des points proches sont des lignes qui se ressemblent.")
             if len(choisies) >= 2:
-                st.plotly_chart(graphiques.projection_acp(df, choisies, couleur), width="stretch")
+                figure = graphiques.projection_acp(df, choisies, couleur)
+                if figure is None:
+                    st.info("Pas assez de lignes complètes pour ces variables : retirez celles qui ont beaucoup de "
+                            "valeurs manquantes.")
+                else:
+                    st.plotly_chart(figure, width="stretch")
 
     with manquantes:
         total = int(df.isna().sum().sum())
@@ -93,7 +100,7 @@ with st.expander("Autres vues"):
         if not categories:
             st.info("Aucune variable de type catégorie.")
         else:
-            x = st.selectbox("Variable", categories, index=categories.index(s.cible) if s.cible in categories else 0,
+            x = st.selectbox("Variable", categories, index=categories.index(cible) if cible in categories else 0,
                              key="variable_circulaire")
             st.plotly_chart(graphiques.camembert(df, x), width="stretch")
             st.caption("Chaque part montre la proportion d'une catégorie.")

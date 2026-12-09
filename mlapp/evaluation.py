@@ -55,16 +55,25 @@ def metriques_clustering(X, etiquettes, modele=None) -> dict:
     return resultat
 
 
+def plis_effectifs(y, tache, plis) -> int:
+    """Nombre de plis réellement utilisé : chaque part de test doit contenir chaque classe (classification),
+    ou au moins 2 lignes (régression : le R² d'une seule ligne n'existe pas)."""
+    if tache == "Classification":
+        return max(2, min(plis, int(pd.Series(y).value_counts().min())))
+    return max(2, min(plis, len(y) // 2))
+
+
 def validation_croisee(modele, X, y, tache, plis=5, graine=42) -> dict:
     """Validation croisée k-fold : moyenne et écart-type de chaque métrique."""
+    plis = plis_effectifs(y, tache, plis)
     if tache == "Classification":
-        plis = max(2, min(plis, int(pd.Series(y).value_counts().min())))
         decoupage = StratifiedKFold(plis, shuffle=True, random_state=graine)
         scores = {"Exactitude": "accuracy", "F1": "f1_weighted"}
     else:
         decoupage = KFold(plis, shuffle=True, random_state=graine)
         scores = {"R²": "r2", "MAE": "neg_mean_absolute_error", "RMSE": "neg_root_mean_squared_error"}
-    brut = cross_validate(clone(modele), X, y, cv=decoupage, scoring=scores)
+    # Un pli qui échoue arrête tout : sinon il donnerait un score « nan » sans explication.
+    brut = cross_validate(clone(modele), X, y, cv=decoupage, scoring=scores, error_score="raise")
     details = {}
     for nom in scores:
         valeurs = brut[f"test_{nom}"]

@@ -27,7 +27,7 @@ if droite.button("Charger ce jeu d'exemple", type="primary", width="stretch"):
     infos = donnees.EXEMPLES[exemple]
     etat.definir_dataset(donnees.charger_exemple(exemple), exemple, infos["cible"], infos["tache"])
     etat.annoncer(f"« {exemple} » chargé.")
-    st.switch_page("vues/exploration.py")
+    st.switch_page("vues/donnees.py")  # étape 1 : vérifier le type de chaque variable
 gauche.caption(donnees.EXEMPLES[exemple]["description"])
 
 st.subheader("Algorithmes disponibles")

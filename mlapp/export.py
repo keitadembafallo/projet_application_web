@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import re
+import unicodedata
 import zipfile
 from datetime import datetime
 
@@ -17,8 +18,9 @@ from . import evaluation
 
 
 def nom_fichier(texte: str) -> str:
-    """Transforme un libellé en nom de fichier sûr."""
-    return re.sub(r"[^A-Za-z0-9_-]+", "_", texte.replace("é", "e").replace("è", "e").replace("à", "a").replace("ï", "i")).strip("_").lower() or "export"
+    """Transforme un libellé en nom de fichier sûr (« Forêt à 2 ans » -> « foret_a_2_ans »)."""
+    sans_accents = unicodedata.normalize("NFKD", texte).encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[^A-Za-z0-9_-]+", "_", sans_accents).strip("_").lower() or "export"
 
 
 def en_csv(df: pd.DataFrame) -> bytes:
@@ -115,8 +117,12 @@ def archive_complete(resultats: dict, df: pd.DataFrame, nom_dataset: str, histor
         archive.writestr("rapport.md", rapport_markdown(resultats, nom_dataset, historique))
         if resultats:
             archive.writestr("comparaison_modeles.csv", en_csv(evaluation.tableau_comparatif(resultats)))
+        dossiers = set()
         for nom, r in resultats.items():
-            dossier = f"modeles/{nom_fichier(nom)}"
+            dossier, n = f"modeles/{nom_fichier(nom)}", 2
+            while dossier in dossiers:  # « KNN » et « knn » donneraient le même dossier
+                dossier, n = f"modeles/{nom_fichier(nom)}_{n}", n + 1
+            dossiers.add(dossier)
             archive.writestr(f"{dossier}/modele.joblib", modele_en_joblib(nom, r))
             archive.writestr(f"{dossier}/fiche.json", json.dumps(fiche(nom, r), ensure_ascii=False, indent=2))
             archive.writestr(f"{dossier}/predictions.csv", en_csv(predictions(r)))

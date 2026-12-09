@@ -40,7 +40,7 @@ meilleur modèle »), **5. Export**. La barre latérale montre la progression et
 
 | Fonctionnalité demandée | Où dans l'application |
 |---|---|
-| Interface intuitive : créer, importer, extraire des données | Page **Données** : 6 jeux d'exemple, import CSV/TSV/TXT/Excel/JSON, extraction depuis scikit-learn, OpenML ou une adresse web, génération de données synthétiques, saisie manuelle |
+| Interface intuitive : créer, importer, extraire des données | Page **Données** : 6 jeux d'exemple, import CSV/TSV/TXT/Excel .xlsx/JSON (séparateur et virgule décimale reconnus, fichiers enregistrés par Excel en français acceptés), extraction depuis scikit-learn, OpenML ou une adresse web, génération de données synthétiques, saisie manuelle |
 | Représentation des données | Page **Exploration** : l'utilisateur choisit une ou deux variables, le graphique est choisi selon leur type (histogramme, barres avec pourcentages, nuage de points, moyenne par catégorie, barres groupées) avec une phrase de lecture. « Autres vues » : statistiques, liens entre variables (force du lien avec la variable à prédire, de 0 à 1, et matrice de corrélation de Pearson incluant les catégories à deux valeurs et les catégories ordonnées), projection ACP, valeurs manquantes, diagramme circulaire |
 | Gestion des données | Page **Données** : type de chaque variable (nombre, catégorie, catégorie ordonnée, identifiant). Page **Préparation** : diagnostic automatique (colonnes inutiles, fuite de données, colonnes redondantes, doublons, valeurs manquantes, valeurs extrêmes, encodage) et préparation en un bouton ; options avancées pour choisir chaque correction ; historique avec annulation |
 | Algorithmes de Machine Learning | Page **Modèle** : la tâche est déduite du type de la variable à prédire, seuls les algorithmes adaptés sont proposés (11 au total), toutes les variables utilisables sont prises par défaut, hyperparamètres dans les options avancées. Page **Trouver le meilleur modèle** : essaie toutes les méthodes adaptées (classées par validation croisée) et garde la meilleure |
@@ -109,10 +109,11 @@ Streamlit : ils s'utilisent et se testent seuls.
 python -m pytest tests -q
 ```
 
-120 tests : lecture de fichiers valides et invalides,
+148 tests : lecture de fichiers valides et invalides,
 types de variables, préparation automatique (dont la règle des valeurs manquantes), choix guidé des algorithmes, résultats expliqués, exploration guidée, force des liens entre variables, tableau de comparaison des modèles,
 entraînement et export de chaque algorithme, messages d'erreur, chargement de chaque page sur chacun des 6 jeux d'exemple (avec `AppTest`)
-et parcours Titanic de bout en bout.
+et parcours Titanic de bout en bout. `tests/test_cas_limites.py` couvre les cas limites : fichiers mal formés,
+classes très rares, variable à prédire vide, réglages impossibles, résultats périmés après un changement de données.
 
 ## Parcours de démonstration (5 minutes)
 
@@ -140,5 +141,11 @@ import joblib, pandas as pd
 
 paquet = joblib.load("modele.joblib")      # à lancer depuis la racine du projet
 nouvelles = pd.read_csv("nouvelles_donnees.csv")
-print(paquet["modele"].predict(nouvelles[paquet["variables"]]))
+predictions = paquet["modele"].predict(nouvelles[paquet["variables"]])
+if paquet["encodeur"] is not None:         # classification : retrouver le nom des classes
+    predictions = paquet["encodeur"].inverse_transform(predictions)
+print(predictions)
 ```
+
+Les nouvelles données doivent avoir les colonnes des données **préparées** (par exemple `sex_male`), comme le
+fichier « Données préparées » de la page Export.

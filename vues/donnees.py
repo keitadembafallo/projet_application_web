@@ -83,7 +83,7 @@ with onglet_creation:
                 tache = {"Régression": "Régression", "Groupes (clustering)": "Clustering"}.get(forme, "Classification")
                 adopter(df, f"Synthétique — {forme}", "cible", tache)
             except Exception as erreur:
-                st.error(f"Génération impossible : {erreur}")
+                st.error(f"Génération impossible : {donnees.texte_erreur(erreur, 'vérifiez les réglages choisis.')}")
     else:
         noms = st.text_input("Noms des colonnes, séparés par des virgules", "surface, pieces, prix")
         colonnes = [c.strip() for c in noms.split(",") if c.strip()]
@@ -94,13 +94,8 @@ with onglet_creation:
             saisie = st.data_editor(pd.DataFrame({c: pd.Series(dtype="object") for c in colonnes}),
                                     num_rows="dynamic", width="stretch", key="saisie_" + "_".join(colonnes))
             if st.button("Utiliser ce tableau", type="primary"):
-                try:
-                    df = saisie.dropna(how="all").reset_index(drop=True)
-                    for c in df.columns:  # les colonnes entièrement numériques deviennent des nombres
-                        converti = pd.to_numeric(df[c], errors="coerce")
-                        if converti.notna().sum() == df[c].notna().sum():
-                            df[c] = converti
-                    adopter(donnees.valider(df), "Saisie manuelle")
+                try:  # valider() change en nombres les colonnes qui n'en contiennent que (« 1,5 » compris)
+                    adopter(donnees.valider(saisie.dropna(how="all").reset_index(drop=True)), "Saisie manuelle")
                 except donnees.ErreurDonnees as erreur:
                     st.error(str(erreur))
 
@@ -139,7 +134,7 @@ if df is not None:
         converti, perdues = df.copy(), 0
         for c in a_convertir:
             avant = int(converti[c].isna().sum())
-            converti[c] = converti[c].astype(int) if converti[c].dtype == bool else pd.to_numeric(converti[c], errors="coerce")
+            converti[c] = converti[c].astype(int) if converti[c].dtype == bool else donnees.en_nombres(converti[c])
             perdues += int(converti[c].isna().sum()) - avant
         etat.appliquer(converti, f"Conversion en nombre : {', '.join(a_convertir)}")
         if perdues:

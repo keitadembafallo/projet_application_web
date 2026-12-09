@@ -54,7 +54,10 @@ def test_preparation_titanic():
     cochees = [r for r in recommandations if r.cochee_par_defaut]
     prepare, messages = pt.appliquer_recommandations(df, types, cochees)
     assert len(messages) == len(cochees)
-    assert pt.diagnostiquer(prepare, types, "survived") == []  # rien de nouveau au second passage
+    # Au second passage, seuls les doublons restent proposés, décochés (« Vous pouvez les retirer dans les options
+    # avancées ») : « Préparer mes données » ne revient pas.
+    second = pt.diagnostiquer(prepare, types, "survived")
+    assert [(r.code, r.cochee_par_defaut) for r in second] == [("doublons", False)]
     assert prepare.isna().sum().sum() == 0
     assert [c for c in prepare.columns if c != "survived" and not pd.api.types.is_numeric_dtype(prepare[c])] == []
     variables = [c for c in prepare.columns if c != "survived"]
@@ -88,7 +91,7 @@ def test_titanic_peu_de_manquantes_lignes_retirees_sinon_mediane():
     manquantes = {r.colonne: r for r in pt.diagnostiquer(df, types, "survived") if r.code == "manquantes"}
     assert set(manquantes) == {"embarked", "age"}
     assert manquantes["embarked"].parametres["strategie"] == "supprimer_lignes"
-    assert manquantes["embarked"].message == "« embarked » : 2 lignes sans valeur (moins de 5 % des données), à retirer."
+    assert manquantes["embarked"].message == "« embarked » : 2 lignes sans valeur (au plus 5 % des données), à retirer."
     assert manquantes["embarked"].groupe == "Lignes à retirer"
     assert manquantes["age"].parametres["strategie"] == "mediane"  # 20 % de valeurs manquantes
     prepare, _ = pt.appliquer_recommandations(df, types, list(manquantes.values()))

@@ -110,6 +110,9 @@ def interpreter(r: dict) -> dict:
     for variable in _variables_qui_recopient_la_cible(r):
         alertes.append(f"« {variable} » reproduit la variable à prédire : le résultat est faussé. "
                        "Retirez-la dans la page Préparation.")
+    if r.get("non_converge"):
+        alertes.append("La méthode s'est arrêtée avant d'avoir fini d'apprendre : le résultat pourrait encore "
+                       "s'améliorer. Augmentez le nombre d'itérations (ou d'époques) dans les options avancées.")
     return {"niveau": niveau, "phrases": phrases, "alertes": alertes}
 
 
@@ -165,9 +168,13 @@ def lire_exploration(df: pd.DataFrame, colonnes: list, types: dict) -> str:
     else:
         groupe, valeur = categories[0], nombres[0]
         moyennes = donnees.groupby(donnees[groupe].astype(str))[valeur].mean().sort_values()
-        phrase = (f"« {valeur} » est le plus élevé quand « {groupe} » vaut « {moyennes.index[-1]} » "
-                  f"(moyenne {nombre(moyennes.iloc[-1])}) et le plus bas quand il vaut « {moyennes.index[0]} » "
-                  f"(moyenne {nombre(moyennes.iloc[0])}).")
+        if len(moyennes) == 1:
+            phrase = (f"Toutes les lignes ont « {groupe} » = « {moyennes.index[0]} » : « {valeur} » y vaut "
+                      f"{nombre(moyennes.iloc[0])} en moyenne.")
+        else:
+            phrase = (f"« {valeur} » est le plus élevé quand « {groupe} » vaut « {moyennes.index[-1]} » "
+                      f"(moyenne {nombre(moyennes.iloc[-1])}) et le plus bas quand il vaut « {moyennes.index[0]} » "
+                      f"(moyenne {nombre(moyennes.iloc[0])}).")
     manquantes = len(df) - len(donnees)
     if manquantes:
         phrase += f" {manquantes} ligne(s) avec une valeur manquante ne sont pas représentées."
@@ -192,6 +199,8 @@ def _parts_par_groupe(donnees: pd.DataFrame, a: str, b: str) -> str:
     """Comment la catégorie la plus fréquente de b varie selon les groupes de a."""
     a_texte, b_texte = donnees[a].astype(str), donnees[b].astype(str)
     frequente = b_texte.value_counts().index[0]
+    if b_texte.nunique() == 1:
+        return f"Toutes les lignes ont « {b} » = « {frequente} »."
     parts = pd.crosstab(a_texte, b_texte, normalize="index")[frequente].sort_values()
     if len(parts) == 1:
         return f"Toutes les lignes ont « {a} » = « {parts.index[0]} »."

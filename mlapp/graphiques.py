@@ -116,7 +116,10 @@ def manquantes(df):
 
 
 def projection_acp(df, colonnes, couleur=None):
-    donnees = df[colonnes].dropna()
+    """Projection des lignes complètes sur 2 axes ; None s'il n'y a pas au moins 2 colonnes non vides et 3 lignes."""
+    donnees = df[colonnes].dropna(axis=1, how="all").dropna()
+    if donnees.shape[1] < 2 or len(donnees) < 3:
+        return None
     X = (donnees - donnees.mean()) / donnees.std(ddof=0).replace(0, 1)
     acp = PCA(n_components=2).fit(X)
     points = acp.transform(X)

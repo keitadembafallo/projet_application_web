@@ -63,10 +63,13 @@ for i, (titre, fig) in enumerate(figures.items()):
 st.subheader("Tout exporter")
 st.write("Une archive ZIP avec les données préparées, le comparatif, le rapport de session et, pour chaque modèle : "
          "le modèle entraîné, sa fiche, ses prédictions et ses figures.")
+# L'archive ne vaut que pour ces données et ces modèles : elle est à refaire dès que l'un change.
+cle_archive = (s.version, tuple((n, id(res)) for n, res in s.resultats.items()))
 if st.button("Préparer l'archive complète", icon=":material/folder_zip:"):
     with st.spinner("Préparation de l'archive…"):
         toutes = {n: graphiques.figures_resultat(res) for n, res in s.resultats.items()}
-        s["archive"] = export.archive_complete(s.resultats, df, s.nom_dataset, s.historique, toutes)
-if s.get("archive"):
-    st.download_button("Télécharger l'archive ZIP", s["archive"], f"{base}_export_complet.zip", "application/zip",
+        s["archive"] = {"cle": cle_archive,
+                        "contenu": export.archive_complete(s.resultats, df, s.nom_dataset, s.historique, toutes)}
+if s.get("archive") and s["archive"]["cle"] == cle_archive:
+    st.download_button("Télécharger l'archive ZIP", s["archive"]["contenu"], f"{base}_export_complet.zip", "application/zip",
                        type="primary", icon=":material/download:")

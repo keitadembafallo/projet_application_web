@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import time
+import warnings
 from dataclasses import dataclass, field
+from math import ceil, comb
 
 import numpy as np
 import pandas as pd
@@ -11,6 +13,7 @@ from sklearn.calibration import CalibratedClassifierCV
 from sklearn.cluster import KMeans
 from sklearn.compose import TransformedTargetRegressor
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+from sklearn.exceptions import ConvergenceWarning
 from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.model_selection import train_test_split
 from sklearn.naive_bayes import GaussianNB
@@ -23,6 +26,7 @@ from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 
 from . import evaluation
 from . import types_variables as tv
+from .donnees import ErreurDonnees, texte_erreur
 
 REGRESSION, CLASSIFICATION, CLUSTERING = "Régression", "Classification", "Clustering"
 
@@ -56,9 +60,9 @@ def _couches(texte) -> tuple:
     try:
         couches = tuple(int(v) for v in str(texte).replace(";", ",").split(",") if v.strip())
     except ValueError as erreur:
-        raise ValueError("Couches cachées : entiers séparés par des virgules, ex. « 64, 32 ».") from erreur
+        raise ErreurDonnees("Couches cachées : entiers séparés par des virgules, ex. « 64, 32 ».") from erreur
     if not couches or min(couches) < 1:
-        raise ValueError("Indiquez au moins une couche cachée d'au moins 1 neurone.")
+        raise ErreurDonnees("Indiquez au moins une couche cachée d'au moins 1 neurone.")
     return couches
 
 
@@ -98,7 +102,7 @@ CATALOGUE: dict[str, Algorithme] = {a.cle: a for a in [
                 Parametre("gamma", "Gamma", "choix", "scale", choix=["scale", "auto"]),
                 Parametre("degree", "Degré (noyau poly)", "entier", 3, 2, 6)],
                standardiser=True, resume="Cherche la frontière de marge maximale entre les classes.",
-               quand_utiliser="Jeu de taille moyenne où les cas sont difficiles à séparer ; plus lent sur de gros volumes."),
+               quand_utiliser="Jeu de taille moyenne aux liens complexes, difficiles à tracer ; plus lent sur de gros volumes."),
     Algorithme("foret_aleatoire", "Random Forest", (CLASSIFICATION, REGRESSION),
                [Parametre("n_estimators", "Nombre d'arbres", "entier", 100, 10, 1000), _P_PROFONDEUR,
                 Parametre("min_samples_leaf", "Exemples minimum par feuille", "entier", 1, 1, 100),
@@ -135,6 +139,10 @@ def algorithmes_pour(tache: str) -> list[Algorithme]:
 LIGNES_MAX_VALIDATION_CROISEE, PLIS_RECHERCHE = 5_000, 5  # recherche du meilleur modèle
 SVM_LIGNES_MAX = 10_000  # au-delà, le SVM devient trop lent
 POLYNOMIALE_VARIABLES_MAX = 10  # au-delà, le nombre de termes explose
+POLYNOMIALE_TERMES_MAX = 1_000  # degré choisi dans les options avancées : 10 variables au degré 4 au plus
+ITERATIVES = ("reg_logistique", "reseau_neurones")  # méthodes qui peuvent s'arrêter avant d'avoir fini d'apprendre
+# Message montré quand scikit-learn échoue pour une raison imprévue (son texte, en anglais, n'est pas montré).
+ERREUR_ENTRAINEMENT = "la méthode n'a pas pu s'entraîner sur ces données. Essayez d'autres réglages ou une autre méthode."
 
 
 def tache_pour_type(type_variable: str) -> str | None:
@@ -154,8 +162,12 @@ def parametres_par_defaut(algo: Algorithme) -> dict:
     return {p.cle: p.defaut for p in algo.parametres}
 
 
-def creer_estimateur(cle: str, tache: str, p: dict, graine: int = 42):
-    """Construit l'estimateur scikit-learn (non entraîné) correspondant aux choix de l'utilisateur."""
+def creer_estimateur(cle: str, tache: str, p: dict, graine: int = 42, plis_calibration: int = 3):
+    """Construit l'estimateur scikit-learn (non entraîné) correspondant aux choix de l'utilisateur.
+
+    ``plis_calibration`` : plus petit nombre d'exemples d'une classe parmi les données d'entraînement (SVM
+    seulement). La calibration du SVM fait autant de plis que cela, 3 au plus ; sans calibration en dessous de 2.
+    """
     profondeur = p.get("max_depth") or None
     if cle in ("reg_lin_simple", "reg_lin_multiple", "reg_polynomiale"):
         degre = int(p.get("degre", 1)) if cle == "reg_polynomiale" else 1
@@ -175,8 +187,10 @@ def creer_estimateur(cle: str, tache: str, p: dict, graine: int = 42):
     if cle == "svm":
         commun = dict(kernel=p.get("kernel", "rbf"), C=p.get("C", 1.0), gamma=p.get("gamma", "scale"), degree=p.get("degree", 3))
         if tache == CLASSIFICATION:
+            if plis_calibration < 2:  # une classe n'a qu'un exemple d'entraînement : pas de probabilités
+                return SVC(random_state=graine, **commun)
             # Calibration des scores du SVM en probabilités (nécessaires à la courbe ROC).
-            return CalibratedClassifierCV(SVC(random_state=graine, **commun), ensemble=False, cv=3)
+            return CalibratedClassifierCV(SVC(random_state=graine, **commun), ensemble=False, cv=min(3, plis_calibration))
         return TransformedTargetRegressor(SVR(**commun), transformer=StandardScaler())
     if cle == "foret_aleatoire":
         max_features = p.get("max_features", "sqrt")
@@ -204,17 +218,44 @@ def creer_estimateur(cle: str, tache: str, p: dict, graine: int = 42):
 def preparer_X(df: pd.DataFrame, variables: list[str]) -> pd.DataFrame:
     """Vérifie que les variables explicatives sont numériques et complètes."""
     if not variables:
-        raise ValueError("Sélectionnez au moins une variable explicative.")
+        raise ErreurDonnees("Sélectionnez au moins une variable explicative.")
     X = df[variables]
     non_numeriques = [c for c in variables if not (pd.api.types.is_numeric_dtype(X[c]) or pd.api.types.is_bool_dtype(X[c]))]
     if non_numeriques:
-        raise ValueError("Variables non numériques : " + ", ".join(non_numeriques)
-                         + ". Transformez-les dans la page « Préparation » ou retirez-les.")
+        raise ErreurDonnees("Variables non numériques : " + ", ".join(non_numeriques)
+                            + ". Transformez-les dans la page « Préparation » ou retirez-les.")
     manquantes = [c for c in variables if X[c].isna().any()]
     if manquantes:
-        raise ValueError("Valeurs manquantes dans : " + ", ".join(manquantes)
-                         + ". Traitez-les dans la page « Préparation ».")
+        raise ErreurDonnees("Valeurs manquantes dans : " + ", ".join(manquantes)
+                            + ". Traitez-les dans la page « Préparation ».")
     return X.astype(float)
+
+
+def preparer_y(df: pd.DataFrame, tache: str, cible: str | None, variables: list[str]):
+    """Vérifie la variable à prédire ; renvoie (y, encodeur). En classification, les classes deviennent 0, 1, 2…"""
+    if cible is None or cible in variables:
+        raise ErreurDonnees("Choisissez une variable cible distincte des variables explicatives.")
+    if len(df) < 10:
+        raise ErreurDonnees("Il faut au moins 10 lignes pour séparer entraînement et test.")
+    y = df[cible]
+    if y.isna().any():
+        raise ErreurDonnees(f"La cible « {cible} » contient des valeurs manquantes : traitez-les d'abord.")
+    if tache != CLASSIFICATION:
+        if not pd.api.types.is_numeric_dtype(y):
+            raise ErreurDonnees(f"La cible « {cible} » doit être numérique pour une régression.")
+        return y.astype(float), None
+    effectifs = y.value_counts()
+    if len(effectifs) < 2:
+        raise ErreurDonnees("La cible ne contient qu'une seule classe.")
+    if len(effectifs) > 50:
+        raise ErreurDonnees(f"La cible contient {len(effectifs)} valeurs distinctes : est-ce plutôt une régression ?")
+    if effectifs.min() < 2:
+        raise ErreurDonnees(f"La valeur « {effectifs.idxmin()} » de « {cible} » n'apparaît que sur une ligne : il faut au "
+                            "moins 2 lignes par valeur pour apprendre puis vérifier le modèle. Choisissez une autre "
+                            "variable à prédire, ou complétez vos données.")
+    valeurs = y if pd.api.types.is_numeric_dtype(y) else y.astype(str)
+    encodeur = LabelEncoder().fit(valeurs)
+    return pd.Series(encodeur.transform(valeurs), index=y.index), encodeur
 
 
 def modele_final(resultat: dict):
@@ -223,17 +264,48 @@ def modele_final(resultat: dict):
     return modele.named_steps["modele"] if isinstance(modele, Pipeline) and "modele" in modele.named_steps else modele
 
 
+def _verifier_reglages(algo: Algorithme, params: dict, n_variables: int, lignes_min: int) -> None:
+    """Refuse, avec un message clair, des réglages impossibles sur ces données.
+
+    ``lignes_min`` : nombre de lignes du plus petit ensemble sur lequel le modèle sera entraîné.
+    """
+    if algo.cle == "reg_polynomiale":
+        degre = int(params.get("degre", 2))
+        termes = comb(n_variables + degre, degre) - 1
+        if termes > POLYNOMIALE_TERMES_MAX:
+            raise ErreurDonnees(f"Au degré {degre}, {n_variables} variables donnent {termes} termes : c'est trop. "
+                                "Baissez le degré ou retirez des variables.")
+    if algo.cle == "knn" and int(params.get("k", 5)) > lignes_min:
+        raise ErreurDonnees(f"Le nombre de voisins k ({int(params.get('k', 5))}) dépasse le nombre de lignes "
+                            f"d'entraînement ({lignes_min}) : choisissez un k plus petit dans les options avancées.")
+    if algo.cle == "kmeans" and int(params.get("k", 3)) > lignes_min:
+        raise ErreurDonnees(f"Il y a moins de lignes ({lignes_min}) que de groupes demandés ({int(params.get('k', 3))}) : "
+                            "choisissez moins de groupes.")
+
+
+def _ajuster(modele, algo_cle: str, X, y=None) -> bool:
+    """Entraîne le modèle ; renvoie True s'il s'est arrêté avant d'avoir fini d'apprendre (limite d'itérations)."""
+    with warnings.catch_warnings(record=True) as alertes:
+        warnings.simplefilter("always", ConvergenceWarning)
+        modele.fit(X, y)
+    return algo_cle in ITERATIVES and any(issubclass(a.category, ConvergenceWarning) for a in alertes)
+
+
 def entrainer(df, tache, algo_cle, params, variables, cible=None, taille_test=0.2,
               graine=42, standardiser=True, plis_cv=0, nom_dataset="") -> dict:
-    """Entraîne un modèle et renvoie un dictionnaire de résultats complet."""
+    """Entraîne un modèle et renvoie un dictionnaire de résultats complet.
+
+    Les erreurs dues aux données ou aux réglages sont des ``ErreurDonnees``, au message lisible.
+    """
     algo = CATALOGUE[algo_cle]
     if tache not in algo.taches:
-        raise ValueError(f"{algo.nom} ne traite pas la tâche « {tache} ».")
+        raise ErreurDonnees(f"{algo.nom} ne traite pas la tâche « {tache} ».")
     if algo_cle == "reg_lin_simple" and len(variables) != 1:
-        raise ValueError("La régression linéaire simple utilise exactement une variable explicative.")
+        raise ErreurDonnees("La régression linéaire simple utilise exactement une variable explicative.")
     X = preparer_X(df, variables)
-    estimateur = creer_estimateur(algo_cle, tache, params, graine)
-    modele = Pipeline([("standardisation", StandardScaler()), ("modele", estimateur)]) if standardiser else estimateur
+
+    def envelopper(estimateur):
+        return Pipeline([("standardisation", StandardScaler()), ("modele", estimateur)]) if standardiser else estimateur
 
     resultat = {
         "algo_cle": algo_cle, "algorithme": algo.nom, "tache": tache,
@@ -244,58 +316,59 @@ def entrainer(df, tache, algo_cle, params, variables, cible=None, taille_test=0.
 
     if tache == CLUSTERING:
         if len(X) < 3:
-            raise ValueError("Il faut au moins 3 lignes pour un clustering.")
+            raise ErreurDonnees("Il faut au moins 3 lignes pour un clustering.")
+        _verifier_reglages(algo, params, len(variables), len(X))
+        modele = envelopper(creer_estimateur(algo_cle, tache, params, graine))
         etiquettes = modele.fit_predict(X)
         resultat.update(modele=modele, X=X, etiquettes=np.asarray(etiquettes), n_train=len(X), n_test=0,
-                        duree=time.perf_counter() - debut)
+                        duree=time.perf_counter() - debut, non_converge=False)
         Xs = modele.named_steps["standardisation"].transform(X) if standardiser else X.to_numpy()
         resultat["X_modele"] = Xs
         resultat["metriques"] = evaluation.metriques_clustering(Xs, etiquettes, modele_final(resultat))
         return resultat
 
-    if cible is None or cible in variables:
-        raise ValueError("Choisissez une variable cible distincte des variables explicatives.")
-    y = df[cible]
-    if y.isna().any():
-        raise ValueError(f"La cible « {cible} » contient des valeurs manquantes : traitez-les d'abord.")
+    y, encodeur = preparer_y(df, tache, cible, variables)
     stratifier = None
-    if tache == CLASSIFICATION:
-        n_classes = y.nunique()
-        if n_classes < 2:
-            raise ValueError("La cible ne contient qu'une seule classe.")
-        if n_classes > 50:
-            raise ValueError(f"La cible contient {n_classes} valeurs distinctes : est-ce plutôt une régression ?")
-        encodeur = LabelEncoder().fit(y.astype(str) if not pd.api.types.is_numeric_dtype(y) else y)
-        y = pd.Series(encodeur.transform(y.astype(str) if not pd.api.types.is_numeric_dtype(y) else y), index=y.index)
+    if encodeur is not None:
         resultat.update(encodeur=encodeur, classes=[str(c) for c in encodeur.classes_])
-        if y.value_counts().min() >= 2:
-            stratifier = y
-    else:
-        if not pd.api.types.is_numeric_dtype(y):
-            raise ValueError(f"La cible « {cible} » doit être numérique pour une régression.")
-        y = y.astype(float)
-    if len(X) < 10:
-        raise ValueError("Il faut au moins 10 lignes pour séparer entraînement et test.")
-
+        stratifier = y
     try:
         X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=taille_test, random_state=graine, stratify=stratifier)
-    except ValueError:  # classes trop rares pour stratifier avec cette taille de test
+    except ValueError:  # jeu de test trop petit pour contenir chaque classe
         X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=taille_test, random_state=graine)
-    modele.fit(X_train, y_train)
+
+    # Plus petits ensembles sur lesquels le modèle sera entraîné : le jeu d'entraînement et, avec la
+    # validation croisée, chaque part d'entraînement (une part de test compte au plus ⌈n / plis⌉ lignes).
+    lignes_min = len(y_train)
+    classe_min = int(y_train.value_counts().min()) if tache == CLASSIFICATION else 0
+    plis = evaluation.plis_effectifs(y, tache, plis_cv) if plis_cv and plis_cv >= 2 else 0
+    if plis:
+        lignes_min = min(lignes_min, len(y) - ceil(len(y) / plis))
+        if tache == CLASSIFICATION:
+            classe_min = min(classe_min, min(n - ceil(n / plis) for n in y.value_counts()))
+    _verifier_reglages(algo, params, len(variables), lignes_min)
+    modele = envelopper(creer_estimateur(algo_cle, tache, params, graine, plis_calibration=classe_min))
+
+    non_converge = _ajuster(modele, algo_cle, X_train, y_train)
     y_pred = modele.predict(X_test)
     resultat.update(modele=modele, X_train=X_train, X_test=X_test, y_train=y_train, y_test=y_test,
                     y_pred=np.asarray(y_pred), y_pred_train=np.asarray(modele.predict(X_train)),
-                    n_train=len(X_train), n_test=len(X_test), duree=time.perf_counter() - debut)
+                    n_train=len(X_train), n_test=len(X_test), duree=time.perf_counter() - debut, non_converge=non_converge)
 
     if tache == CLASSIFICATION:
-        resultat["y_proba"] = modele.predict_proba(X_test) if hasattr(modele, "predict_proba") else None
-        resultat["metriques"] = evaluation.metriques_classification(y_test, y_pred, resultat["y_proba"])
+        proba = modele.predict_proba(X_test) if hasattr(modele, "predict_proba") else None
+        if proba is not None and proba.shape[1] < len(encodeur.classes_):  # une classe absente de l'entraînement
+            complet = np.zeros((len(proba), len(encodeur.classes_)))
+            complet[:, modele.classes_] = proba
+            proba = complet
+        resultat["y_proba"] = proba
+        resultat["metriques"] = evaluation.metriques_classification(y_test, y_pred, proba)
         resultat["metriques_train"] = evaluation.metriques_classification(y_train, resultat["y_pred_train"])
     else:
         resultat["metriques"] = evaluation.metriques_regression(y_test, y_pred)
         resultat["metriques_train"] = evaluation.metriques_regression(y_train, resultat["y_pred_train"])
-    if plis_cv and plis_cv >= 2:
-        resultat["cv"] = evaluation.validation_croisee(modele, X, y, tache, plis_cv, graine)
+    if plis:
+        resultat["cv"] = evaluation.validation_croisee(modele, X, y, tache, plis, graine)
     return resultat
 
 
@@ -314,7 +387,9 @@ def trouver_meilleur(df, tache, variables, cible, nom_dataset="", progression=No
     qu'un seul découpage) ; au-delà, sur le score de test (plus rapide).
     Renvoie (liste de résultats triée, liste d'erreurs). ``progression(i, n, nom)`` est appelée avant chaque algorithme.
     """
-    preparer_X(df, variables)  # un problème de données arrête tout de suite, avec un message clair
+    # Un problème de données arrête tout de suite, avec un seul message clair.
+    preparer_X(df, variables)
+    preparer_y(df, tache, cible, variables)
     algos = algorithmes_adaptes(tache, len(variables), len(df))
     plis = PLIS_RECHERCHE if len(df) <= LIGNES_MAX_VALIDATION_CROISEE else 0
     resultats, erreurs = [], []
@@ -325,12 +400,14 @@ def trouver_meilleur(df, tache, variables, cible, nom_dataset="", progression=No
             resultats.append(entrainer(df, tache, algo.cle, parametres_par_defaut(algo), variables, cible, 0.2, 42,
                                        algo.standardiser, plis, nom_dataset))
         except Exception as erreur:
-            erreurs.append(f"{algo.nom} : {erreur}")
-    resultats.sort(key=lambda r: score_de_classement(r), reverse=True)
+            erreurs.append(f"{algo.nom} : {texte_erreur(erreur, ERREUR_ENTRAINEMENT)}")
+    resultats.sort(key=score_de_classement, reverse=True)
     return resultats, erreurs
 
 
 def score_de_classement(r: dict) -> float:
-    """Score principal : moyenne de la validation croisée si elle a été faite, sinon score de test."""
+    """Score principal : moyenne de la validation croisée si elle a été faite, sinon score de test.
+    Un score impossible à calculer est classé en dernier."""
     metrique = evaluation.METRIQUE_PRINCIPALE[r["tache"]][0]
-    return r["cv"]["moyennes"][metrique] if r.get("cv") else r["metriques"][metrique]
+    score = r["cv"]["moyennes"][metrique] if r.get("cv") else r["metriques"][metrique]
+    return -np.inf if pd.isna(score) else score

@@ -26,8 +26,9 @@ du logiciel SPSS :
 1. **Chaque variable a un type** (nombre, catégorie, catégorie ordonnée, identifiant), comme le niveau de mesure
    de SPSS. Le type décide de ce qui est proposé ensuite : graphiques, corrections, méthodes. L'utilisateur ne voit
    jamais un choix inadapté.
-2. **Préparation automatique avec recommandations** : l'application diagnostique les problèmes des données et
-   propose des corrections selon des règles fixes ; l'utilisateur les valide.
+2. **Préparation automatique** : l'application diagnostique les problèmes des données selon des règles fixes et
+   les corrige en un bouton, « Préparer mes données ». Le détail des corrections reste modifiable dans les options
+   avancées.
 3. **Réglages par défaut, options avancées repliées** : chaque page montre l'essentiel ; le reste est dans un bloc
    « Options avancées », replié, qui n'affiche que des choix valides.
 
@@ -41,31 +42,40 @@ meilleur modèle »), **5. Export**. La barre latérale montre la progression et
 |---|---|
 | Interface intuitive : créer, importer, extraire des données | Page **Données** : 6 jeux d'exemple, import CSV/TSV/TXT/Excel/JSON, extraction depuis scikit-learn, OpenML ou une adresse web, génération de données synthétiques, saisie manuelle |
 | Représentation des données | Page **Exploration** : l'utilisateur choisit une ou deux variables, le graphique est choisi selon leur type (histogramme et boîte à moustaches, barres avec pourcentages, nuage de points, boîtes par catégorie, barres groupées) avec une phrase de lecture. « Autres vues » : statistiques, corrélations, matrice de nuages, projection ACP, valeurs manquantes, diagramme circulaire |
-| Gestion des données | Page **Données** : type de chaque variable (nombre, catégorie, catégorie ordonnée, identifiant). Page **Préparation** : diagnostic automatique (colonnes inutiles, fuite de données, colonnes redondantes, doublons, valeurs manquantes, valeurs extrêmes, encodage) avec corrections à valider, options avancées, historique avec annulation |
+| Gestion des données | Page **Données** : type de chaque variable (nombre, catégorie, catégorie ordonnée, identifiant). Page **Préparation** : diagnostic automatique (colonnes inutiles, fuite de données, colonnes redondantes, doublons, valeurs manquantes, valeurs extrêmes, encodage) et préparation en un bouton ; options avancées pour choisir chaque correction ; historique avec annulation |
 | Algorithmes de Machine Learning | Page **Modèle** : la tâche est déduite du type de la variable à prédire, seuls les algorithmes adaptés sont proposés (11 au total), hyperparamètres dans les options avancées. Page **Trouver le meilleur modèle** : essaie toutes les méthodes adaptées (classées par validation croisée) et garde la meilleure |
 | Validation des modèles | Découpage entraînement/test, validation croisée k-fold, comparaison entraînement/test (sur-apprentissage), méthode du coude |
 | Visualisation des résultats | Matrice de confusion, courbe ROC, réel/prédit, résidus, importance des variables, courbe d'apprentissage, groupes, chacun avec « Comment lire ce graphique » ; explication en phrases (niveau bon / moyen / faible, alertes sur-apprentissage, fuite, classes déséquilibrées) ; comparaison des modèles entraînés |
 | Exportation des résultats | Page **Export** : données (CSV, Excel), métriques, prédictions, figures (HTML autonome, lisible sans Internet ; PNG par l'appareil photo de chaque graphique), modèles (.joblib), archive ZIP complète |
 | Documentation et tutoriels | Page **Tutoriels** (parcours en 5 étapes, types de variables, métriques, fiche de chaque algorithme), ce README, code commenté |
 
-## Algorithmes : implémentation hybride
+## Algorithmes
 
-| Algorithme | Tâche | Codé à la main (NumPy) | scikit-learn |
-|---|---|:-:|:-:|
-| Régression linéaire simple | Régression | ✔ | ✔ |
-| Régression linéaire multiple | Régression | ✔ | ✔ |
-| Régression polynomiale | Régression | ✔ | ✔ |
-| Régression logistique | Classification | ✔ | ✔ |
-| K plus proches voisins | Classification, régression | ✔ | ✔ |
-| Naïf bayésien gaussien | Classification | ✔ | ✔ |
-| K-means | Clustering | ✔ | ✔ |
-| Arbre de décision | Classification, régression | | ✔ |
-| Random Forest | Classification, régression | | ✔ |
-| SVM | Classification, régression | | ✔ |
-| Réseau de neurones (MLP) | Classification, régression | | ✔ |
+Tous les algorithmes viennent de scikit-learn.
 
-Les algorithmes manuels sont dans `mlapp/algorithmes/`. Les tests vérifient qu'ils
-retrouvent les résultats de scikit-learn.
+| Algorithme | Tâche |
+|---|---|
+| Régression linéaire simple | Régression |
+| Régression linéaire multiple | Régression |
+| Régression polynomiale | Régression |
+| Régression logistique | Classification |
+| K plus proches voisins | Classification, régression |
+| Naïf bayésien gaussien | Classification |
+| K-means | Clustering |
+| Arbre de décision | Classification, régression |
+| Random Forest | Classification, régression |
+| SVM | Classification, régression |
+| Réseau de neurones (MLP) | Classification, régression |
+
+## Préparation automatique : valeurs manquantes
+
+Colonne par colonne :
+
+- une colonne avec plus de 50 % de valeurs manquantes est retirée ;
+- si les lignes sans valeur représentent au plus 5 % des lignes, ces lignes sont retirées ;
+- sinon, les cases vides sont remplacées selon le type : la **médiane** pour un nombre, une nouvelle catégorie
+  **« Inconnu »** pour une catégorie (elle garde l'information que la valeur manquait), la médiane ou la valeur la
+  plus fréquente pour une catégorie ordonnée.
 
 ## Organisation du code
 
@@ -73,7 +83,6 @@ retrouvent les résultats de scikit-learn.
 app.py                  point d'entrée Streamlit (navigation, barre latérale)
 vues/                   une page par fichier (accueil, données, exploration, préparation, modèle, ...)
 mlapp/
-  algorithmes/          algorithmes codés à la main avec NumPy
   donnees.py            création, import, extraction des jeux de données
   types_variables.py    type de chaque variable (détection automatique)
   pretraitement.py      nettoyage, diagnostic et préparation automatique
@@ -100,8 +109,8 @@ Streamlit : ils s'utilisent et se testent seuls.
 python -m pytest tests -q
 ```
 
-130 tests : équivalence manuel / scikit-learn, lecture de fichiers valides et invalides,
-types de variables, préparation automatique, choix guidé des algorithmes, résultats expliqués, exploration guidée,
+107 tests : lecture de fichiers valides et invalides,
+types de variables, préparation automatique (dont la règle des valeurs manquantes), choix guidé des algorithmes, résultats expliqués, exploration guidée,
 entraînement et export de chaque algorithme, messages d'erreur, chargement de chaque page (avec `AppTest`)
 et parcours Titanic de bout en bout.
 
@@ -113,7 +122,7 @@ et parcours Titanic de bout en bout.
    va de 26 % (quand « sex » vaut « female ») à 81 % (quand « sex » vaut « male ») ». Essayer aussi `age` seule.
 3. **3. Préparation** → la variable à prédire est `survived`. Lire les recommandations : `alive` **recopie la
    variable à prédire** (fuite de données, détectée automatiquement), `deck` est trop incomplète, `class` et
-   `embark_town` sont redondantes… Puis « Appliquer les corrections » : la barre latérale coche « Données prêtes ».
+   `embark_town` sont redondantes… Puis « Préparer mes données » : l'encadré résume ce qui a été fait et la barre latérale coche « Données prêtes ».
 4. **4. Modèle** → « Prédire une variable », méthode « Régression logistique », « Entraîner » : lire l'encadré
    d'explication. Puis « Je ne sais pas quelle méthode choisir » → la page **Trouver le meilleur modèle** essaie
    toutes les méthodes ; « Garder ce modèle ».

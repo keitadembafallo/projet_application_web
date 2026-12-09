@@ -58,7 +58,7 @@ def test_preparation_titanic():
     assert prepare.isna().sum().sum() == 0
     assert [c for c in prepare.columns if c != "survived" and not pd.api.types.is_numeric_dtype(prepare[c])] == []
     variables = [c for c in prepare.columns if c != "survived"]
-    r = modeles.entrainer(prepare, modeles.CLASSIFICATION, "reg_logistique", modeles.SKLEARN, {}, variables, "survived")
+    r = modeles.entrainer(prepare, modeles.CLASSIFICATION, "reg_logistique", {}, variables, "survived")
     assert 0.7 < r["metriques"]["Exactitude"] < 1.0  # sans fuite, l'exactitude n'est pas parfaite
 
 
@@ -74,15 +74,60 @@ def test_preparation_iris_perturbe():
     assert pt.diagnostiquer(prepare, types, "target") == []
 
 
-def test_categorie_jamais_moyenne_ni_mediane():
+def test_methodes_manquantes_selon_le_type():
     for numerique in (True, False):
-        assert set(pt.methodes_manquantes(tv.CATEGORIE, numerique)) == {"mode", "supprimer_lignes"}
-    df = pd.DataFrame({"couleur": ["a", "b", None, "c"] * 10, "code": [1, 1, 2, None] * 10, "x": np.arange(40.0)})
+        assert pt.methodes_manquantes(tv.CATEGORIE, numerique) == ["inconnu", "mode", "supprimer_lignes"]
+    assert pt.methodes_manquantes(tv.NOMBRE, True) == ["mediane", "moyenne", "supprimer_lignes"]
+    assert pt.methodes_manquantes(tv.CATEGORIE_ORDONNEE, True) == ["mediane", "mode", "supprimer_lignes"]
+    assert pt.methodes_manquantes(tv.CATEGORIE_ORDONNEE, False) == ["mode", "supprimer_lignes"]  # « Inconnu » casserait l'ordre
+
+
+def test_titanic_peu_de_manquantes_lignes_retirees_sinon_mediane():
+    df = pd.read_csv(DATASETS / "raw/titanic.csv")
+    types = tv.detecter_types(df)
+    manquantes = {r.colonne: r for r in pt.diagnostiquer(df, types, "survived") if r.code == "manquantes"}
+    assert set(manquantes) == {"embarked", "age"}
+    assert manquantes["embarked"].parametres["strategie"] == "supprimer_lignes"
+    assert manquantes["embarked"].message == "« embarked » : 2 lignes sans valeur (moins de 5 % des données), à retirer."
+    assert manquantes["embarked"].groupe == "Lignes à retirer"
+    assert manquantes["age"].parametres["strategie"] == "mediane"  # 20 % de valeurs manquantes
+    prepare, _ = pt.appliquer_recommandations(df, types, list(manquantes.values()))
+    assert len(prepare) == len(df) - 2
+    assert prepare["age"].isna().sum() == 0 and (prepare["age"] == df["age"].median()).sum() >= 177
+
+
+def test_categorie_completee_par_inconnu_puis_encodee():
+    df = pd.DataFrame({"couleur": ["a", "b", None, "c"] * 10, "code": [None, 1, 0, 1, 0, None, 1, 0] * 5, "x": np.arange(40.0)})
     types = {"couleur": tv.CATEGORIE, "code": tv.CATEGORIE, "x": tv.NOMBRE}
-    manquantes = [r for r in pt.diagnostiquer(df, types) if r.code == "manquantes"]
+    recommandations = pt.diagnostiquer(df, types)
+    manquantes = [r for r in recommandations if r.code == "manquantes"]  # 25 % de valeurs manquantes
     assert {r.colonne for r in manquantes} == {"couleur", "code"}
-    assert all(r.parametres["strategie"] == "mode" for r in manquantes)
-    assert pt.methodes_manquantes(tv.NOMBRE, True)[0] == "mediane"
+    assert all(r.parametres["strategie"] == "inconnu" for r in manquantes)
+    prepare, _ = pt.appliquer_recommandations(df, types, recommandations)
+    # Codes 0/1 devenus du texte (« 0 », « 1 », « Inconnu ») puis encodés comme les autres catégories.
+    assert {"couleur_Inconnu", "code_Inconnu", "code_1"} <= set(prepare.columns)
+    assert "code_0" not in prepare.columns and "couleur_a" not in prepare.columns  # groupes de référence
+    assert prepare["couleur_Inconnu"].sum() == prepare["code_Inconnu"].sum() == 10
+
+
+@pytest.mark.parametrize("nom", ["raw/titanic.csv", "raw/iris_dirty.csv"])
+def test_plus_rien_d_indispensable_apres_les_corrections_par_defaut(nom):
+    df = pd.read_csv(DATASETS / nom)
+    types = tv.detecter_types(df)
+    cible = "survived" if "survived" in df.columns else "target"
+    recommandations = pt.diagnostiquer(df, types, cible)
+    prepare, _ = pt.appliquer_recommandations(df, types, [r for r in recommandations if r.cochee_par_defaut])
+    assert pt.indispensables(pt.diagnostiquer(prepare, types, cible)) == []
+    assert prepare.isna().sum().sum() == 0
+
+
+def test_resume_de_la_preparation():
+    df = pd.read_csv(DATASETS / "raw/titanic.csv")
+    recommandations = pt.diagnostiquer(df, tv.detecter_types(df), "survived")
+    assert "2 lignes à retirer, 1 colonne à compléter" in pt.resume(df, recommandations)
+    assert pt.non_appliquees(recommandations, apres=True) == [
+        "107 lignes identiques ont été gardées : elles correspondent peut-être à des cas réels différents. "
+        "Vous pouvez les retirer dans les options avancées."]
 
 
 def test_doublons_comptes_sur_les_donnees_de_depart():

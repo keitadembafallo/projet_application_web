@@ -23,8 +23,22 @@ def supprimer_doublons(df):
     return resultat, f"Suppression de {len(df) - len(resultat)} ligne(s) en double"
 
 
+INCONNU = "Inconnu"
+
+
+def _en_texte(serie: pd.Series) -> pd.Series:
+    """Valeurs en texte, cases vides gardées ; un code numérique 1.0 devient « 1 »."""
+    if not tv.est_numerique(serie):
+        return serie.astype(object)
+    return serie.map(lambda v: v if pd.isna(v) else str(int(v)) if float(v).is_integer() else str(v)).astype(object)
+
+
 def traiter_manquantes(df, colonnes, strategie, constante=None):
-    """Stratégies : supprimer_lignes, moyenne, mediane, mode, constante."""
+    """Stratégies : supprimer_lignes, moyenne, mediane, mode, constante, inconnu.
+
+    « inconnu » remplace les cases vides par une nouvelle catégorie « Inconnu » ; une colonne numérique
+    (par exemple des codes 0/1) devient alors du texte.
+    """
     df = df.copy()
     n_avant = int(df[colonnes].isna().sum().sum())
     if strategie == "supprimer_lignes":
@@ -34,6 +48,9 @@ def traiter_manquantes(df, colonnes, strategie, constante=None):
         if not df[colonne].isna().any():
             continue
         numerique = pd.api.types.is_numeric_dtype(df[colonne]) and not pd.api.types.is_bool_dtype(df[colonne])
+        if strategie == "inconnu":
+            df[colonne] = _en_texte(df[colonne]).fillna(INCONNU)
+            continue
         if strategie in ("moyenne", "mediane") and not numerique:
             valeur = df[colonne].mode(dropna=True).iloc[0]  # repli logique pour du texte
         elif strategie == "moyenne":
@@ -152,6 +169,8 @@ class Recommandation:
 
     @property
     def groupe(self) -> str:
+        if self.parametres.get("strategie") == "supprimer_lignes":
+            return GROUPES[1]
         return GROUPE_PAR_CODE[self.code]
 
 
@@ -168,10 +187,13 @@ RAISONS = {"identifiant": "identifiant", "constante": "une seule valeur", "trop_
            "redondance": "même information qu'une autre colonne", "manuelle": "à votre demande"}
 
 METHODES_MANQUANTES = {"mediane": "Remplacer par la médiane (valeur du milieu)", "moyenne": "Remplacer par la moyenne",
-                       "mode": "Remplacer par la valeur la plus fréquente", "supprimer_lignes": "Supprimer les lignes concernées"}
+                       "mode": "Remplacer par la valeur la plus fréquente",
+                       "inconnu": f"Remplacer par la catégorie « {INCONNU} »",
+                       "supprimer_lignes": "Supprimer les lignes concernées"}
 METHODES_EXTREMES = {"plafonner": "Ramener à la limite (aucune ligne perdue)", "supprimer": "Supprimer les lignes concernées",
                      "rien": "Ne rien faire"}
-_REMPLACEMENT = {"mediane": "la médiane", "moyenne": "la moyenne", "mode": "la valeur la plus fréquente"}
+_REMPLACEMENT = {"mediane": "la médiane", "moyenne": "la moyenne", "mode": "la valeur la plus fréquente",
+                 "inconnu": f"la catégorie « {INCONNU} »"}
 # Corrections conseillées : les données restent utilisables sans elles. Les autres codes sont indispensables.
 CODES_CONSEILLES = {"extremes", "doublons", "redondance"}
 
@@ -180,21 +202,75 @@ def indispensables(recommandations: list) -> list:
     return [r for r in recommandations if r.code not in CODES_CONSEILLES]
 
 
+def _nombre(n: int, singulier: str, pluriel: str | None = None) -> str:
+    """« 1 ligne », « 2 lignes »."""
+    return f"{n} {singulier if n <= 1 else pluriel or singulier + 's'}"
+
+
+_MOTS_GROUPES = {GROUPES[0]: ("colonne", "à retirer"), GROUPES[1]: ("ligne", "à retirer"),
+                 GROUPES[2]: ("colonne", "à compléter"), GROUPES[3]: ("variable", "à transformer")}
+
+
+def resume(df, recommandations: list) -> str:
+    """Ce que font les corrections cochées par défaut, par groupe : « 4 colonnes à retirer, 2 lignes à retirer… ».
+
+    Les lignes sont comptées une seule fois, même si plusieurs corrections retirent la même ligne.
+    """
+    choisies = [r for r in recommandations if r.cochee_par_defaut]
+    restantes = df
+    for r in sorted(choisies, key=lambda r: r.code != "doublons"):
+        if r.groupe == GROUPES[1]:
+            restantes, _ = _executer(restantes, r)
+    nombres = {groupe: sum(r.groupe == groupe for r in choisies) for groupe in GROUPES}
+    nombres[GROUPES[1]] = len(df) - len(restantes)
+    morceaux = [f"{_nombre(n, _MOTS_GROUPES[g][0])} {_MOTS_GROUPES[g][1]}" for g, n in nombres.items() if n]
+    return ", ".join(morceaux) + "." if morceaux else ""
+
+
+def non_appliquees(recommandations: list, apres: bool = False) -> list[str]:
+    """Une phrase par correction que « Préparer mes données » laisse de côté (à choisir dans les options avancées)."""
+    phrases = []
+    for r in recommandations:
+        if r.cochee_par_defaut:
+            continue
+        if r.code == "doublons":
+            n = r.parametres["n"]
+            verbe = ("ont été" if apres else "seront") if n > 1 else ("a été" if apres else "sera")
+            phrases.append(f"{_nombre(n, 'ligne identique', 'lignes identiques')} {verbe} gardée{'s' if n > 1 else ''} : "
+                           "elles correspondent peut-être à des cas réels différents. Vous pouvez les retirer dans les "
+                           "options avancées.")
+        else:
+            phrases.append(f"{r.message} Cette correction n'est pas faite automatiquement : vous pouvez la choisir dans les "
+                           "options avancées.")
+    return phrases
+
+
 SEUIL_EXTREMES = 3.0  # écarts-types autour de la moyenne (règle de SPSS)
+SEUIL_LIGNES_MANQUANTES = 0.05  # au plus 5 % des lignes sans valeur : on retire ces lignes plutôt que compléter
 
 
 def methodes_manquantes(type_variable: str, numerique: bool) -> list[str]:
-    """Méthodes valides pour compléter une colonne, selon son type. La première est la recommandée."""
+    """Méthodes valides pour compléter une colonne, selon son type. La première est la recommandée
+    (sauf si peu de lignes sont concernées : le diagnostic recommande alors de les supprimer)."""
     if type_variable == tv.NOMBRE and numerique:
         return ["mediane", "moyenne", "supprimer_lignes"]
+    if type_variable == tv.CATEGORIE:
+        return ["inconnu", "mode", "supprimer_lignes"]
     if type_variable == tv.CATEGORIE_ORDONNEE and numerique:
         return ["mediane", "mode", "supprimer_lignes"]
-    return ["mode", "supprimer_lignes"]
+    return ["mode", "supprimer_lignes"]  # catégorie ordonnée en texte : « Inconnu » casserait l'ordre
+
+
+def reference(serie: pd.Series) -> str:
+    """Groupe de référence d'une catégorie à encoder : le premier dans l'ordre, sauf « Inconnu »."""
+    groupes = sorted(serie.dropna().astype(str).unique())
+    return next((g for g in groupes if g != INCONNU), groupes[0])
 
 
 def encoder_categories(df, colonnes):
-    """Une colonne 0/1 par groupe, sauf le premier qui sert de référence (toutes les colonnes à 0)."""
-    df = pd.get_dummies(df, columns=colonnes, dtype=int, drop_first=True)
+    """Une colonne 0/1 par groupe, sauf le groupe de référence (toutes les colonnes à 0)."""
+    references = [f"{c}_{reference(df[c])}" for c in colonnes]
+    df = pd.get_dummies(df, columns=colonnes, dtype=int).drop(columns=references)
     return df, f"Encodage de {len(colonnes)} colonne(s) en colonnes 0/1 : {', '.join(colonnes)}"
 
 
@@ -322,7 +398,7 @@ def diagnostiquer(df, types, cible=None) -> list[Recommandation]:
         message = (f"{n} ligne(s) en double : les garder donnerait trop de poids à ces lignes." if peu else
                    f"{n} lignes identiques : ce sont peut-être des cas réels différents (par exemple deux passagers "
                    "au même profil). Cochez pour les retirer.")
-        doublons = Recommandation("doublons", None, message, "supprimer_doublons", cochee_par_defaut=peu)
+        doublons = Recommandation("doublons", None, message, "supprimer_doublons", {"n": n}, cochee_par_defaut=peu)
         if peu:
             sim, _ = supprimer_doublons(sim)
 
@@ -366,13 +442,23 @@ def diagnostiquer(df, types, cible=None) -> list[Recommandation]:
     if doublons:
         ajouter(doublons, simuler=False)  # déjà simulé au départ
 
-    # 9 : valeurs manquantes restantes, selon le type
+    # 9 : valeurs manquantes restantes, colonne par colonne. Au plus 5 % des lignes concernées : on retire
+    # ces lignes. Sinon on complète selon le type (médiane, catégorie « Inconnu » ou valeur la plus fréquente).
     for c in explicatives():
         n = int(sim[c].isna().sum())
-        if n:
-            methode = methodes_manquantes(types[c], tv.est_numerique(sim[c]))[0]
-            ajouter(Recommandation("manquantes", c, f"« {c} » : {n} valeur(s) manquante(s), à remplacer par {_REMPLACEMENT[methode]}.",
-                                   "traiter_manquantes", {"colonnes": [c], "strategie": methode}))
+        if not n:
+            continue
+        if n <= SEUIL_LIGNES_MANQUANTES * len(df):
+            ajouter(Recommandation("manquantes", c, f"« {c} » : {_nombre(n, 'ligne')} sans valeur (moins de 5 % des données), "
+                                   "à retirer.", "traiter_manquantes", {"colonnes": [c], "strategie": "supprimer_lignes"}))
+            continue
+        methode = methodes_manquantes(types[c], tv.est_numerique(sim[c]))[0]
+        message = f"« {c} » : {_nombre(n, 'valeur manquante', 'valeurs manquantes')}, à remplacer par {_REMPLACEMENT[methode]}."
+        if methode == "inconnu":
+            message = (f"« {c} » : {_nombre(n, 'valeur manquante', 'valeurs manquantes')}, à remplacer par une nouvelle "
+                       f"catégorie « {INCONNU} » : les modèles n'acceptent pas les cases vides, et « {INCONNU} » garde "
+                       "l'information que la valeur manquait.")
+        ajouter(Recommandation("manquantes", c, message, "traiter_manquantes", {"colonnes": [c], "strategie": methode}))
 
     # 10 : valeurs extrêmes (nombres uniquement), plafonnées à 3 écarts-types de la moyenne
     for c in explicatives():
@@ -387,9 +473,8 @@ def diagnostiquer(df, types, cible=None) -> list[Recommandation]:
     for c in explicatives():
         valeurs = sim[c].dropna()
         if types[c] == tv.CATEGORIE and (not tv.est_numerique(sim[c]) or valeurs.nunique() > 2):
-            groupes = sorted(valeurs.astype(str).unique())
-            ajouter(Recommandation("encodage", c, f"« {c} » ({len(groupes)} groupes) : à transformer en colonnes 0/1, une par "
-                                   f"groupe ; « {groupes[0]} » sert de référence (toutes les colonnes à 0).",
+            ajouter(Recommandation("encodage", c, f"« {c} » ({valeurs.nunique()} groupes) : à transformer en colonnes 0/1, une "
+                                   f"par groupe ; « {reference(valeurs)} » sert de référence (toutes les colonnes à 0).",
                                    "encoder_categories", {"colonnes": [c]}))
         elif types[c] == tv.CATEGORIE_ORDONNEE and not tv.est_numerique(sim[c]):
             ordre = sorted(valeurs.astype(str).unique())

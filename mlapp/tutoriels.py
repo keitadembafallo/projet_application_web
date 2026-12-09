@@ -67,22 +67,17 @@ part de vraies. *Rappel* : parmi les vrais cas d'une classe, part retrouvée. *F
 
 ALGORITHMES = {
     "Régression linéaire simple": r"""
-**Implémentation : manuelle (NumPy) ou scikit-learn.**
-
 **Principe.** On cherche la droite $y = a\,x + b$ qui passe au plus près des points, en minimisant la somme
 des carrés des écarts verticaux (moindres carrés).
 
 $$a = \frac{\sum (x_i-\bar x)(y_i-\bar y)}{\sum (x_i-\bar x)^2}, \qquad b = \bar y - a\,\bar x$$
 
-**Hyperparamètres.** Méthode de résolution : *équation normale* (solution exacte) ou *descente de gradient*
-(solution itérative, avec taux d'apprentissage et nombre d'itérations).
+**Hyperparamètres.** Aucun : $a$ et $b$ sont calculés directement par les formules ci-dessus.
 
 **Atouts.** Très simple, rapide, interprétable : $a$ est l'effet d'une unité de $x$ sur $y$.
 **Limites.** Une seule variable ; suppose une relation linéaire ; sensible aux valeurs aberrantes.
 """,
     "Régression linéaire multiple": r"""
-**Implémentation : manuelle (NumPy) ou scikit-learn.**
-
 **Principe.** Généralisation à plusieurs variables : $\hat y = b + w_1 x_1 + \dots + w_p x_p$.
 Sous forme matricielle, la solution des moindres carrés est l'**équation normale** :
 
@@ -95,8 +90,6 @@ $\theta \leftarrow \theta - \alpha \,\frac{1}{n} X^\top (X\theta - y)$.
 **Limites.** Relation supposée linéaire ; variables très corrélées = coefficients instables.
 """,
     "Régression polynomiale": r"""
-**Implémentation : manuelle (NumPy) ou scikit-learn.**
-
 **Principe.** On ajoute aux variables leurs puissances et leurs produits ($x^2$, $x_1 x_2$, …) jusqu'au degré
 choisi, puis on applique une régression linéaire sur ces nouvelles colonnes. Le modèle reste linéaire par
 rapport aux coefficients, mais peut suivre une courbe.
@@ -108,8 +101,6 @@ $$\hat y = b + w_1 x + w_2 x^2 + \dots + w_d x^d$$
 **Limites.** Le nombre de termes explose avec le nombre de variables et le degré.
 """,
     "Régression logistique": r"""
-**Implémentation : manuelle (NumPy) ou scikit-learn.**
-
 **Principe.** Malgré son nom, c'est un algorithme de **classification**. Un score linéaire est transformé
 en probabilité par la fonction sigmoïde (softmax s'il y a plus de deux classes) :
 
@@ -117,13 +108,11 @@ $$P(y=1 \mid x) = \sigma(w^\top x + b) = \frac{1}{1 + e^{-(w^\top x + b)}}$$
 
 Les poids minimisent l'**entropie croisée** par descente de gradient.
 
-**Hyperparamètres.** Taux d'apprentissage, itérations, régularisation L2 (limite la taille des poids).
+**Hyperparamètres.** Itérations, *C* : inverse de la régularisation L2 (plus *C* est petit, plus la taille des poids est limitée).
 **Atouts.** Probabilités bien calibrées, rapide, interprétable.
 **Limites.** Frontière de décision linéaire.
 """,
     "Arbre de décision": r"""
-**Implémentation : scikit-learn.**
-
 **Principe.** L'arbre pose une suite de questions du type « variable ≤ seuil ? ». À chaque nœud, il choisit
 la question qui rend les deux sous-groupes les plus purs, selon l'indice de **Gini** ou l'**entropie** :
 
@@ -136,8 +125,6 @@ En régression, il minimise la variance dans chaque feuille.
 **Limites.** Sur-apprend facilement s'il n'est pas limité ; instable (un petit changement de données change l'arbre).
 """,
     "Naïf bayésien (gaussien)": r"""
-**Implémentation : manuelle (NumPy) ou scikit-learn.**
-
 **Principe.** On applique le théorème de Bayes en supposant — naïvement — que les variables sont
 indépendantes à l'intérieur de chaque classe :
 
@@ -150,8 +137,6 @@ L'apprentissage consiste simplement à calculer une moyenne et une variance par 
 **Limites.** L'hypothèse d'indépendance est rarement vraie ; suppose des variables de loi normale.
 """,
     "Support Vector Machine (SVM)": r"""
-**Implémentation : scikit-learn.**
-
 **Principe.** Le SVM cherche l'hyperplan qui sépare les classes avec la **marge** la plus large possible.
 Seuls les points les plus proches de la frontière — les *vecteurs de support* — la déterminent.
 
@@ -164,8 +149,6 @@ forme et portée de la frontière.
 **Atouts.** Très efficace en grande dimension. **Limites.** Lent sur de gros jeux de données ; standardisation indispensable.
 """,
     "Random Forest": r"""
-**Implémentation : scikit-learn.**
-
 **Principe.** Une forêt entraîne de nombreux arbres de décision, chacun sur un échantillon tiré au hasard
 avec remise (*bagging*) et en ne testant qu'un sous-ensemble aléatoire de variables à chaque division.
 La prédiction est le **vote majoritaire** (classification) ou la **moyenne** (régression) des arbres.
@@ -175,8 +158,6 @@ La prédiction est le **vote majoritaire** (classification) ou la **moyenne** (r
 **Limites.** Moins interprétable qu'un arbre unique ; plus lent et plus lourd.
 """,
     "K plus proches voisins (KNN)": r"""
-**Implémentation : manuelle (NumPy) ou scikit-learn.**
-
 **Principe.** Pour prédire un nouveau point, on cherche ses $k$ exemples d'entraînement les plus proches
 et on prend la classe majoritaire (ou la moyenne en régression). Il n'y a pas d'apprentissage : le modèle
 mémorise les données.
@@ -189,8 +170,6 @@ Distance, pondération des voisins par l'inverse de la distance.
 **Limites.** Prédiction lente sur de gros volumes ; standardisation indispensable ; souffre en grande dimension.
 """,
     "K-means": r"""
-**Implémentation : manuelle (NumPy) ou scikit-learn.**
-
 **Principe.** Algorithme **non supervisé** : pas de variable cible. Il répartit les données en $k$ groupes :
 
 1. choisir $k$ centres initiaux (méthode *k-means++* : centres éloignés les uns des autres) ;
@@ -205,8 +184,6 @@ devient faible. Le score de **silhouette** confirme ce choix.
 **Limites.** Il faut fixer $k$ ; suppose des groupes sphériques de taille comparable ; sensible à l'échelle.
 """,
     "Réseau de neurones (MLP)": r"""
-**Implémentation : scikit-learn.**
-
 **Principe.** Un perceptron multicouche empile des couches de neurones. Chaque neurone calcule une somme
 pondérée de ses entrées puis applique une fonction d'activation non linéaire :
 

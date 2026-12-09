@@ -78,14 +78,14 @@ def test_interpretation_groupes(silhouette, niveau):
 def test_alerte_sur_apprentissage():
     rng = np.random.default_rng(0)  # aucune relation : l'arbre ne peut qu'apprendre par cœur
     df = pd.DataFrame(rng.normal(size=(300, 3)), columns=["a", "b", "c"]).assign(y=rng.integers(0, 2, 300))
-    r = modeles.entrainer(df, CLASSIFICATION, "arbre_decision", modeles.SKLEARN, {}, ["a", "b", "c"], "y")
+    r = modeles.entrainer(df, CLASSIFICATION, "arbre_decision", {}, ["a", "b", "c"], "y")
     assert any(a.startswith("Le modèle apprend par cœur") for a in interpretation.interpreter(r)["alertes"])
 
 
 def test_pas_d_alerte_par_cœur_pour_random_forest():
     rng = np.random.default_rng(0)
     df = pd.DataFrame(rng.normal(size=(300, 3)), columns=["a", "b", "c"]).assign(y=rng.integers(0, 2, 300))
-    r = modeles.entrainer(df, CLASSIFICATION, "foret_aleatoire", modeles.SKLEARN, {}, ["a", "b", "c"], "y")
+    r = modeles.entrainer(df, CLASSIFICATION, "foret_aleatoire", {}, ["a", "b", "c"], "y")
     assert r["metriques_train"]["Exactitude"] - r["metriques"]["Exactitude"] > 0.10
     assert not any(a.startswith("Le modèle apprend par cœur") for a in interpretation.interpreter(r)["alertes"])
 
@@ -93,7 +93,7 @@ def test_pas_d_alerte_par_cœur_pour_random_forest():
 def test_pas_d_alerte_fuite_pour_un_score_parfait_mais_honnete():
     df = donnees.charger_exemple("Wine (classification / clustering, propre)")
     variables = [c for c in df.columns if c != "target"]
-    r = modeles.entrainer(df, CLASSIFICATION, "foret_aleatoire", modeles.SKLEARN, {}, variables, "target")
+    r = modeles.entrainer(df, CLASSIFICATION, "foret_aleatoire", {}, variables, "target")
     assert r["metriques"]["Exactitude"] == 1.0
     assert not any("reproduit la variable à prédire" in a for a in interpretation.interpreter(r)["alertes"])
 
@@ -101,7 +101,7 @@ def test_pas_d_alerte_fuite_pour_un_score_parfait_mais_honnete():
 def test_alerte_fuite_titanic_sans_preparation():
     df = donnees.charger_exemple("Titanic (à nettoyer)")
     df, _ = pt.encoder(df, ["alive"], "onehot")  # alive gardé, simplement mis en 0/1 pour l'algorithme
-    r = modeles.entrainer(df, CLASSIFICATION, "arbre_decision", modeles.SKLEARN, {},
+    r = modeles.entrainer(df, CLASSIFICATION, "arbre_decision", {},
                           ["pclass", "sibsp", "parch", "fare", "alive_yes"], "survived")
     alertes = interpretation.interpreter(r)["alertes"]
     assert alertes == ["« alive_yes » reproduit la variable à prédire : le résultat est faussé. "

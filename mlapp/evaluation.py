@@ -104,7 +104,7 @@ def tableau_comparatif(resultats: dict) -> pd.DataFrame:
     """Une ligne par modèle entraîné, avec ses métriques de test."""
     lignes = []
     for nom, r in resultats.items():
-        ligne = {"Modèle": nom, "Tâche": r["tache"], "Algorithme": r["algorithme"], "Implémentation": r["implementation"],
+        ligne = {"Modèle": nom, "Tâche": r["tache"], "Algorithme": r["algorithme"],
                  "Jeu de données": r["dataset"], "Cible": r["cible"] or "—", "Variables": len(r["variables"])}
         ligne.update(r["metriques"])
         if r.get("cv"):

@@ -14,15 +14,15 @@ from mlapp.modeles import CATALOGUE, CLASSIFICATION, CLUSTERING, REGRESSION
 
 JEUX = {CLASSIFICATION: ("Iris (classification, propre)", "target"), REGRESSION: ("Diabetes (régression, propre)", "target"),
         CLUSTERING: ("Wine (classification / clustering, propre)", None)}
-CAS = [(a.cle, tache, impl) for a in CATALOGUE.values() for tache in a.taches for impl in a.implementations]
+CAS = [(a.cle, tache) for a in CATALOGUE.values() for tache in a.taches]
 
 
-def entrainer(cle, tache, impl, **options):
+def entrainer(cle, tache, **options):
     nom, cible = JEUX[tache]
     df = donnees.charger_exemple(nom)
     variables = ["bmi"] if cle == "reg_lin_simple" else [c for c in df.columns if c != "target"]
     algo = CATALOGUE[cle]
-    return modeles.entrainer(df, tache, cle, impl, modeles.parametres_par_defaut(algo, impl), variables, cible,
+    return modeles.entrainer(df, tache, cle, modeles.parametres_par_defaut(algo), variables, cible,
                              standardiser=algo.standardiser, nom_dataset=nom, **options)
 
 
@@ -85,7 +85,7 @@ def test_preparation_titanic_puis_modele():
     df, _ = pt.encoder(df, ["sex", "embarked"], "onehot")
     assert not df.isna().any().any() and "sex_male" in df.columns
     variables = [c for c in df.columns if c != "survived"]
-    r = modeles.entrainer(df, CLASSIFICATION, "foret_aleatoire", modeles.SKLEARN, {}, variables, "survived")
+    r = modeles.entrainer(df, CLASSIFICATION, "foret_aleatoire", {}, variables, "survived")
     assert r["metriques"]["Exactitude"] > 0.75
 
 
@@ -121,9 +121,9 @@ def test_catalogue_couvre_l_enonce():
     assert set(CATALOGUE) == attendus
 
 
-@pytest.mark.parametrize("cle,tache,impl", CAS)
-def test_chaque_algorithme_s_entraine_et_s_exporte(cle, tache, impl):
-    r = entrainer(cle, tache, impl, plis_cv=0 if tache == CLUSTERING else 3)
+@pytest.mark.parametrize("cle,tache", CAS)
+def test_chaque_algorithme_s_entraine_et_s_exporte(cle, tache):
+    r = entrainer(cle, tache, plis_cv=0 if tache == CLUSTERING else 3)
     principale = evaluation.METRIQUE_PRINCIPALE[tache][0]
     seuil = {CLASSIFICATION: 0.85, REGRESSION: 0.0, CLUSTERING: 0.2}[tache]
     assert r["metriques"][principale] > seuil
@@ -135,35 +135,27 @@ def test_chaque_algorithme_s_entraine_et_s_exporte(cle, tache, impl):
     assert len(export.predictions(r)) == len(X)
 
 
-@pytest.mark.parametrize("cle", ["reg_lin_multiple", "reg_polynomiale", "reg_logistique", "naive_bayes", "knn", "kmeans"])
-def test_manuel_et_sklearn_donnent_les_memes_scores(cle):
-    tache = CATALOGUE[cle].taches[0]
-    principale = evaluation.METRIQUE_PRINCIPALE[tache][0]
-    manuel, reference = entrainer(cle, tache, modeles.MANUELLE), entrainer(cle, tache, modeles.SKLEARN)
-    assert manuel["metriques"][principale] == pytest.approx(reference["metriques"][principale], abs=0.02)
-
-
 def test_refus_explicites():
     df = donnees.charger_exemple("Titanic (à nettoyer)")
     with pytest.raises(ValueError, match="non numériques"):
-        modeles.entrainer(df, CLASSIFICATION, "knn", modeles.MANUELLE, {}, ["age", "sex"], "survived")
+        modeles.entrainer(df, CLASSIFICATION, "knn", {}, ["age", "sex"], "survived")
     with pytest.raises(ValueError, match="manquantes"):
-        modeles.entrainer(df, CLASSIFICATION, "knn", modeles.MANUELLE, {}, ["age", "fare"], "survived")
+        modeles.entrainer(df, CLASSIFICATION, "knn", {}, ["age", "fare"], "survived")
     with pytest.raises(ValueError, match="exactement une"):
-        modeles.entrainer(df, REGRESSION, "reg_lin_simple", modeles.MANUELLE, {}, ["pclass", "sibsp"], "fare")
+        modeles.entrainer(df, REGRESSION, "reg_lin_simple", {}, ["pclass", "sibsp"], "fare")
     with pytest.raises(ValueError, match="numérique"):
-        modeles.entrainer(df, REGRESSION, "reg_lin_multiple", modeles.MANUELLE, {}, ["pclass"], "sex")
+        modeles.entrainer(df, REGRESSION, "reg_lin_multiple", {}, ["pclass"], "sex")
     with pytest.raises(ValueError, match="au moins une"):
-        modeles.entrainer(df, CLASSIFICATION, "knn", modeles.MANUELLE, {}, [], "survived")
+        modeles.entrainer(df, CLASSIFICATION, "knn", {}, [], "survived")
     with pytest.raises(ValueError, match="10 lignes"):
-        modeles.entrainer(df.head(6), CLASSIFICATION, "arbre_decision", modeles.SKLEARN, {}, ["pclass"], "survived")
+        modeles.entrainer(df.head(6), CLASSIFICATION, "arbre_decision", {}, ["pclass"], "survived")
     with pytest.raises(ValueError, match="Couches"):
-        modeles.entrainer(df, CLASSIFICATION, "reseau_neurones", modeles.SKLEARN, {"couches": "abc"}, ["pclass"], "survived")
+        modeles.entrainer(df, CLASSIFICATION, "reseau_neurones", {"couches": "abc"}, ["pclass"], "survived")
 
 
 def test_cible_texte_et_prediction():
     df = donnees.charger_exemple("Titanic (à nettoyer)")
-    r = modeles.entrainer(df, CLASSIFICATION, "arbre_decision", modeles.SKLEARN, {"max_depth": 3}, ["pclass", "fare", "sibsp"], "alive")
+    r = modeles.entrainer(df, CLASSIFICATION, "arbre_decision", {"max_depth": 3}, ["pclass", "fare", "sibsp"], "alive")
     assert r["classes"] == ["no", "yes"]
     assert set(modeles.predire(r, df.head(20))) <= {"no", "yes"}
     assert list(evaluation.matrice_confusion(r).columns) == ["no", "yes"]
@@ -171,21 +163,21 @@ def test_cible_texte_et_prediction():
 
 
 def test_validation_croisee_et_comparatif():
-    r = entrainer("knn", CLASSIFICATION, modeles.MANUELLE, plis_cv=5)
+    r = entrainer("knn", CLASSIFICATION, plis_cv=5)
     assert r["cv"]["plis"] == 5 and r["cv"]["details"].shape == (5, 2)
     assert 0.9 < r["cv"]["moyennes"]["Exactitude"] <= 1
-    tableau = evaluation.tableau_comparatif({"a": r, "b": entrainer("kmeans", CLUSTERING, modeles.MANUELLE)})
+    tableau = evaluation.tableau_comparatif({"a": r, "b": entrainer("kmeans", CLUSTERING)})
     assert len(tableau) == 2 and "Exactitude (CV)" in tableau.columns
 
 
 def test_methode_du_coude():
     X = donnees.charger_exemple("Iris (classification, propre)").drop(columns="target").to_numpy()
-    tableau = evaluation.methode_coude(lambda k: modeles.creer_estimateur("kmeans", CLUSTERING, modeles.MANUELLE, {"k": k}), X, 6)
+    tableau = evaluation.methode_coude(lambda k: modeles.creer_estimateur("kmeans", CLUSTERING, {"k": k}), X, 6)
     assert tableau["k"].tolist() == [2, 3, 4, 5, 6] and tableau["Inertie"].is_monotonic_decreasing
 
 
 def test_archive_complete():
-    resultats = {"KNN": entrainer("knn", CLASSIFICATION, modeles.MANUELLE), "K-means": entrainer("kmeans", CLUSTERING, modeles.SKLEARN)}
+    resultats = {"KNN": entrainer("knn", CLASSIFICATION), "K-means": entrainer("kmeans", CLUSTERING)}
     figures = {n: graphiques.figures_resultat(r) for n, r in resultats.items()}
     df = donnees.charger_exemple("Iris (classification, propre)")
     contenu = zipfile.ZipFile(io.BytesIO(export.archive_complete(resultats, df, "Iris", ["étape 1"], figures))).namelist()

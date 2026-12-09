@@ -32,9 +32,8 @@ gauche.caption(donnees.EXEMPLES[exemple]["description"])
 
 st.subheader("Algorithmes disponibles")
 st.dataframe(
-    [{"Algorithme": a.nom, "Tâches": ", ".join(a.taches), "Implémentation": " + ".join(a.implementations), "En bref": a.resume}
+    [{"Algorithme": a.nom, "Tâches": ", ".join(a.taches), "En bref": a.resume}
      for a in CATALOGUE.values()],
     hide_index=True, width="stretch",
 )
-st.caption("« Manuelle (NumPy) » : algorithme codé par l'équipe, sans bibliothèque de Machine Learning. "
-           "Son équivalent scikit-learn reste disponible pour vérifier que les résultats concordent.")
+st.caption("Tous les algorithmes viennent de scikit-learn, la bibliothèque de référence du Machine Learning en Python.")

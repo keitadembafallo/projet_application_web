@@ -3,7 +3,7 @@
 import streamlit as st
 
 from mlapp import etat, evaluation, graphiques, interface, modeles
-from mlapp.modeles import CLUSTERING, MANUELLE
+from mlapp.modeles import CLUSTERING
 
 st.title("Modèle")
 df = etat.exiger_donnees()
@@ -17,13 +17,12 @@ st.caption({PREDIRE: "Apprendre à deviner une colonne à partir des autres, par
 
 AIDE_STANDARDISER = ("Met toutes les variables à la même échelle (moyenne 0, écart-type 1) pour qu'aucune ne pèse plus "
                      "qu'une autre à cause de son unité. Calculé sur le seul jeu d'entraînement.")
-AIDE_IMPLEMENTATION = "Manuelle : algorithme codé avec NumPy par l'équipe. scikit-learn : bibliothèque de référence."
 
 
-def lancer(tache, algo, implementation, params, variables, cible, taille_test, graine, standardiser, plis, nom):
+def lancer(tache, algo, params, variables, cible, taille_test, graine, standardiser, plis, nom):
     try:
         with st.spinner(f"Entraînement de {algo.nom}…"):
-            resultat = modeles.entrainer(df, tache, algo.cle, implementation, params, variables, cible, taille_test,
+            resultat = modeles.entrainer(df, tache, algo.cle, params, variables, cible, taille_test,
                                          int(graine), standardiser, plis, s.nom_dataset)
     except Exception as erreur:  # message lisible plutôt qu'une trace Python
         st.error(f"Entraînement impossible : {erreur}")
@@ -44,10 +43,8 @@ if objectif == PREDIRE:
         st.caption("Le SVM n'est pas proposé : il est trop lent au-delà de 10 000 lignes.")
 
     with st.expander("Options avancées"):
-        implementation = st.radio("Implémentation", algo.implementations, horizontal=True, key=f"impl_{algo.cle}",
-                                  help=AIDE_IMPLEMENTATION)
         st.write("**Réglages de la méthode**")
-        params = interface.saisir_parametres(algo, implementation, "hp")
+        params = interface.saisir_parametres(algo, "hp")
         c1, c2, c3, c4 = st.columns(4)
         standardiser = c1.checkbox("Standardiser les variables", value=algo.standardiser, key=f"std_{algo.cle}", help=AIDE_STANDARDISER)
         taille_test = c2.slider("Part du jeu de test", 0.1, 0.5, 0.2, 0.05, format="%.2f",
@@ -56,12 +53,11 @@ if objectif == PREDIRE:
                             help="Entraîne et teste le modèle plusieurs fois sur des parts différentes pour vérifier que "
                                  "le résultat est stable.")
         graine = c4.number_input("Graine aléatoire", 0, 9999, 42, help="Fixe le hasard pour obtenir les mêmes résultats à chaque essai.")
-        court = "manuel" if implementation == MANUELLE else "sklearn"
-        nom = st.text_input("Nom du modèle", f"{algo.nom} · {court}", key=f"nom_{algo.cle}_{implementation}")
+        nom = st.text_input("Nom du modèle", algo.nom, key=f"nom_{algo.cle}")
 
     g, d = st.columns(2)
     if g.button("Entraîner", type="primary", icon=":material/play_arrow:", disabled=not variables, width="stretch"):
-        lancer(tache, algo, implementation, params, variables, cible, taille_test, graine, standardiser, plis, nom)
+        lancer(tache, algo, params, variables, cible, taille_test, graine, standardiser, plis, nom)
     if d.button("Je ne sais pas quelle méthode choisir", icon=":material/help:", disabled=not variables, width="stretch",
                 help="Essaie toutes les méthodes adaptées et garde la meilleure."):
         interface.lancer_recherche(df, tache, variables, cible)
@@ -77,7 +73,6 @@ else:
     algo = modeles.CATALOGUE["kmeans"]
 
     with st.expander("Options avancées"):
-        implementation = st.radio("Implémentation", algo.implementations, horizontal=True, key="impl_groupes", help=AIDE_IMPLEMENTATION)
         iterations = st.number_input("Itérations maximum", 10, 2000, 300,
                                      help="Nombre maximum de fois où les groupes sont recalculés avant de s'arrêter.")
         standardiser = st.checkbox("Standardiser les variables", value=True, key="std_groupes", help=AIDE_STANDARDISER)
@@ -90,7 +85,7 @@ else:
                     from sklearn.preprocessing import StandardScaler
                     X = StandardScaler().fit_transform(X)
                 with st.spinner("Calcul pour 2 à 10 groupes…"):
-                    fabrique = lambda n: modeles.creer_estimateur("kmeans", CLUSTERING, implementation, {**params, "k": n}, 42)
+                    fabrique = lambda n: modeles.creer_estimateur("kmeans", CLUSTERING, {**params, "k": n}, 42)
                     s["coude"] = evaluation.methode_coude(fabrique, X.to_numpy() if hasattr(X, "to_numpy") else X)
             except Exception as erreur:
                 st.error(str(erreur))
@@ -100,8 +95,7 @@ else:
                        "nettement, le « coude », et où la silhouette (la netteté des groupes) est élevée.")
 
     if st.button("Trouver les groupes", type="primary", icon=":material/play_arrow:", disabled=not variables):
-        court = "manuel" if implementation == MANUELLE else "sklearn"
-        lancer(CLUSTERING, algo, implementation, params, variables, None, 0.2, 42, standardiser, 0, f"Groupes (k = {k}) · {court}")
+        lancer(CLUSTERING, algo, params, variables, None, 0.2, 42, standardiser, 0, f"Groupes (k = {k})")
 
 if s.resultats:
     st.divider()

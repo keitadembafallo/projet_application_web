@@ -49,7 +49,7 @@ def test_titanic_de_bout_en_bout(titanic):
     prepare, _ = pt.appliquer_recommandations(df, types, [r for r in pt.diagnostiquer(df, types, "survived")
                                                           if r.cochee_par_defaut])
     variables = [c for c in prepare.columns if c != "survived"]
-    r = modeles.entrainer(prepare, modeles.CLASSIFICATION, "reg_logistique", modeles.SKLEARN, {}, variables, "survived")
+    r = modeles.entrainer(prepare, modeles.CLASSIFICATION, "reg_logistique", {}, variables, "survived")
     avis = interpretation.interpreter(r)
     assert avis["niveau"] in (BON, MOYEN)
     assert not any("reproduit la variable à prédire" in a for a in avis["alertes"])
@@ -87,7 +87,8 @@ def test_chaque_page_se_charge_avec_et_sans_donnees():
     assert not at.exception and any("« fare » est le plus élevé" in i.value for i in at.info)
 
     at.switch_page("vues/preparation.py").run()
-    _bouton(at, "Appliquer les corrections").click().run()
+    _bouton(at, "Préparer mes données").click().run()
+    assert any("Vos données ont été préparées" in m.value for m in at.success)
     assert "✅ Données prêtes" in _progression(at)
     at.switch_page("vues/modele.py").run()
     _bouton(at, "Entraîner").click().run()
@@ -116,7 +117,7 @@ def test_archive_avec_une_seule_copie_de_plotly():
 
     df = donnees.charger_exemple("Iris (classification, propre)")
     variables = [c for c in df.columns if c != "target"]
-    r = modeles.entrainer(df, modeles.CLASSIFICATION, "knn", modeles.SKLEARN, {}, variables, "target")
+    r = modeles.entrainer(df, modeles.CLASSIFICATION, "knn", {}, variables, "target")
     contenu = export.archive_complete({"KNN": r}, df, "Iris", [], {"KNN": graphiques.figures_resultat(r)})
     archive = zipfile.ZipFile(io.BytesIO(contenu))
     signature = get_plotlyjs()[:300].encode("utf-8")

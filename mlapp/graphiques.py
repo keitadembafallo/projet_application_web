@@ -203,8 +203,6 @@ def importance_variables(r):
     noms = r["variables"]
     if hasattr(modele, "feature_importances_"):
         valeurs, titre, axe = modele.feature_importances_, "Importance des variables", "Importance"
-    elif hasattr(modele, "noms_termes"):
-        valeurs, noms, titre, axe = modele.coef_, modele.noms_termes(noms), "Coefficients du modèle", "Coefficient"
     elif hasattr(modele, "coef_") and np.ndim(modele.coef_) <= 2 and np.shape(modele.coef_)[-1] == len(noms):
         coefs = np.asarray(modele.coef_)
         valeurs = np.abs(coefs).mean(axis=0) if coefs.ndim == 2 and coefs.shape[0] > 1 else coefs.ravel()
@@ -223,13 +221,12 @@ def courbe_cout(r):
     """Évolution du coût pendant l'apprentissage. None si le modèle n'en garde pas."""
     modele = modele_final(r)
     modele = getattr(modele, "regressor_", modele)  # régresseur à cible transformée
-    for attribut, nom in (("historique_cout_", "Coût"), ("loss_curve_", "Coût"), ("historique_inertie_", "Inertie")):
-        valeurs = getattr(modele, attribut, None)
-        if valeurs is not None and len(valeurs) > 1:
-            fig = px.line(x=np.arange(1, len(valeurs) + 1), y=valeurs, labels={"x": "Itération", "y": nom})
-            fig.update_traces(line_color=BLEU)
-            return _style(fig, f"{nom} au fil de l'apprentissage")
-    return None
+    valeurs = getattr(modele, "loss_curve_", None)  # réseau de neurones
+    if valeurs is None or len(valeurs) < 2:
+        return None
+    fig = px.line(x=np.arange(1, len(valeurs) + 1), y=valeurs, labels={"x": "Itération", "y": "Coût"})
+    fig.update_traces(line_color=BLEU)
+    return _style(fig, "Coût au fil de l'apprentissage")
 
 
 def clusters(r):
@@ -276,8 +273,8 @@ def validation_croisee(cv: dict):
 
 def comparaison(tableau: pd.DataFrame, metrique: str, plus_grand_meilleur=True):
     donnees = tableau.dropna(subset=[metrique]).sort_values(metrique, ascending=plus_grand_meilleur)
-    fig = px.bar(donnees, x=metrique, y="Modèle", orientation="h", color="Implémentation", text=donnees[metrique].round(3),
-                 color_discrete_map={"Manuelle (NumPy)": ORANGE, "scikit-learn": BLEU})
+    fig = px.bar(donnees, x=metrique, y="Modèle", orientation="h", text=donnees[metrique].round(3))
+    fig.update_traces(marker_color=BLEU)
     fig.update_layout(yaxis=dict(categoryorder="array", categoryarray=donnees["Modèle"].tolist()))
     return _style(fig, f"Comparaison des modèles — {metrique}", hauteur=max(340, 34 * len(donnees) + 140))
 

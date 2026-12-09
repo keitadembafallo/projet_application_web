@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pandas as pd
 import streamlit as st
+from sklearn.linear_model import LinearRegression
 
 from . import etat, evaluation, graphiques, interpretation
 from . import types_variables as tv
@@ -12,19 +13,16 @@ from .modeles import CLASSIFICATION, CLUSTERING, REGRESSION, Algorithme, modele_
 SENS_INVERSE = {"MAE", "MSE", "RMSE", "Inertie", "Davies-Bouldin"}  # plus petit = meilleur
 
 
-def saisir_parametres(algo: Algorithme, implementation: str, prefixe: str) -> dict:
+def saisir_parametres(algo: Algorithme, prefixe: str) -> dict:
     """Affiche un champ par hyperparamètre et renvoie les valeurs choisies."""
-    parametres = [p for p in algo.parametres if p.si_implementation in (None, implementation)]
     valeurs = {}
     colonnes = st.columns(3)
-    for i, p in enumerate(parametres):
-        zone, cle = colonnes[i % 3], f"{prefixe}_{algo.cle}_{implementation}_{p.cle}"
-        # Taux et itérations ne servent qu'à la descente de gradient.
-        inutile = p.cle in ("taux_apprentissage", "iterations") and valeurs.get("methode") == "equation_normale"
+    for i, p in enumerate(algo.parametres):
+        zone, cle = colonnes[i % 3], f"{prefixe}_{algo.cle}_{p.cle}"
         if p.type == "entier":
-            valeurs[p.cle] = zone.number_input(p.libelle, int(p.mini), int(p.maxi), int(p.defaut), 1, key=cle, help=p.aide or None, disabled=inutile)
+            valeurs[p.cle] = zone.number_input(p.libelle, int(p.mini), int(p.maxi), int(p.defaut), 1, key=cle, help=p.aide or None)
         elif p.type == "reel":
-            valeurs[p.cle] = zone.number_input(p.libelle, float(p.mini), float(p.maxi), float(p.defaut), format="%g", key=cle, help=p.aide or None, disabled=inutile)
+            valeurs[p.cle] = zone.number_input(p.libelle, float(p.mini), float(p.maxi), float(p.defaut), format="%g", key=cle, help=p.aide or None)
         elif p.type == "choix":
             valeurs[p.cle] = zone.selectbox(p.libelle, p.choix, index=p.choix.index(p.defaut), key=cle, help=p.aide or None)
         else:
@@ -56,7 +54,7 @@ def afficher_interpretation(r: dict) -> None:
 
 def afficher_resultat(nom: str, r: dict, prefixe: str = "res") -> None:
     """Fiche d'un modèle : explication, graphiques commentés, prédiction, puis détails techniques repliés."""
-    st.caption(f"{r['algorithme']} · {r['implementation']} · {r['dataset']} · "
+    st.caption(f"{r['algorithme']} · {r['dataset']} · "
                f"{r['n_train']} lignes d'entraînement" + (f", {r['n_test']} de test" if r["n_test"] else "")
                + f" · entraîné en {r['duree']:.2f} s")
     afficher_interpretation(r)
@@ -116,9 +114,9 @@ def afficher_resultat(nom: str, r: dict, prefixe: str = "res") -> None:
             from sklearn.tree import export_text
             st.write(f"**Règles de l'arbre** (profondeur {modele.get_depth()}, {modele.get_n_leaves()} feuilles ; 4 premiers niveaux)")
             st.code(export_text(modele, feature_names=r["variables"], max_depth=3), language=None)
-        if hasattr(modele, "intercept_") and hasattr(modele, "noms_termes"):
+        if isinstance(modele, LinearRegression):
             st.write(f"**Équation** : ordonnée à l'origine = {modele.intercept_:.4g}")
-            st.dataframe(pd.DataFrame({"Terme": modele.noms_termes(r["variables"]), "Coefficient": modele.coef_}), hide_index=True)
+            st.dataframe(pd.DataFrame({"Terme": r["variables"], "Coefficient": modele.coef_}), hide_index=True)
 
 
 def lancer_recherche(df, tache: str, variables: list, cible: str) -> None:

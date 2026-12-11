@@ -12,6 +12,7 @@ from datetime import datetime
 import joblib
 import numpy as np
 import pandas as pd
+import plotly.graph_objects as go
 from plotly.offline import get_plotlyjs
 
 from . import evaluation
@@ -82,6 +83,7 @@ def modele_en_joblib(nom: str, r: dict) -> bytes:
 def figure_en_html(fig, plotlyjs: str | bool = True) -> bytes:
     """Page HTML de la figure. Par défaut plotly.js est intégré : le fichier s'ouvre seul, sans Internet.
     Avec un chemin (ex. "../plotly.min.js"), la page charge plotly.js depuis ce fichier voisin."""
+    fig = go.Figure(fig).update_layout(template="plotly_white")  # fichier exporté : toujours sur fond blanc
     return fig.to_html(include_plotlyjs=plotlyjs, full_html=True).encode("utf-8")
 
 

@@ -13,14 +13,16 @@ from . import evaluation
 from . import types_variables as tv
 from .modeles import modele_final
 
-COULEURS = px.colors.qualitative.Safe
-ECHELLE = "Blues"
-BLEU, ORANGE = "#2563eb", "#ea580c"
-BLEU_CLAIR = "rgba(37, 99, 235, 0.55)"
+# Palette vive mais douce, assortie au thème de l'application (mlapp/theme.py).
+COULEURS = ["#6366f1", "#ec4899", "#14b8a6", "#f59e0b", "#8b5cf6", "#0ea5e9", "#10b981", "#f97316", "#ef4444", "#64748b"]
+ECHELLE = [[0, "#ede9fe"], [0.5, "#a78bfa"], [1, "#5b21b6"]]  # teintes opaques : chiffres lisibles en clair et en sombre
+BLEU, ORANGE = "#6366f1", "#ec4899"
+BLEU_CLAIR = "rgba(99, 102, 241, 0.6)"
 
 
 def _style(fig: go.Figure, titre: str, hauteur: int = 430) -> go.Figure:
-    fig.update_layout(title=titre, height=hauteur, template="plotly_white", colorway=COULEURS,
+    # Fond, grille et texte suivent le thème clair / sombre de Streamlit ; seules nos couleurs sont imposées.
+    fig.update_layout(title=titre, height=hauteur, colorway=COULEURS,
                       margin=dict(l=50, r=30, t=60, b=50), legend_title_text="")
     return fig
 
@@ -60,7 +62,7 @@ def nuage(df, x, y, couleur=None, tendance=False):
 def correlation(colonnes: pd.DataFrame):
     """Matrice de corrélation de Pearson (colonnes préparées par evaluation.donnees_correlation)."""
     matrice = colonnes.corr().round(2)
-    fig = px.imshow(matrice, text_auto=len(matrice) <= 15, color_continuous_scale="RdBu_r", zmin=-1, zmax=1, aspect="auto")
+    fig = px.imshow(matrice, text_auto=len(matrice) <= 15, color_continuous_scale=[[0, "#0ea5e9"], [0.5, "#eef2f7"], [1, "#ec4899"]], zmin=-1, zmax=1, aspect="auto")
     return _style(fig, "Matrice de corrélation", hauteur=max(430, 32 * len(matrice) + 140))
 
 

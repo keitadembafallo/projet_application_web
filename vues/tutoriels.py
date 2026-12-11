@@ -2,9 +2,9 @@
 
 import streamlit as st
 
-from mlapp import tutoriels
+from mlapp import tutoriels, theme
 
-st.title("Tutoriels")
+theme.entete("Tutoriels", "Le guide d'utilisation et une fiche simple pour chaque algorithme.", "tutoriels", "Aide")
 onglet_guide, onglet_algorithmes = st.tabs([":material/menu_book: Guide d'utilisation", ":material/psychology: Les algorithmes"])
 with onglet_guide:
     st.markdown(tutoriels.GUIDE)

@@ -3,11 +3,15 @@
 Lancement :  streamlit run app.py
 """
 
+from pathlib import Path
+
 import streamlit as st
 
-from mlapp import etat
+from mlapp import etat, theme
 
 st.set_page_config(page_title="Atelier ML — IDIA", page_icon=":material/analytics:", layout="wide")
+st.logo(str(Path(__file__).parent / "assets" / "logo.svg"), size="large")
+theme.appliquer()
 etat.initialiser()
 
 navigation = st.navigation({
@@ -28,16 +32,23 @@ navigation = st.navigation({
 def barre_laterale() -> None:
     s = st.session_state
     with st.sidebar:
-        st.caption("JEU DE DONNÉES COURANT")
-        if s.df is None:
-            st.write("Aucun")
-        else:
-            st.write(f"**{s.nom_dataset}**")
-            st.caption(f"{len(s.df):,} lignes × {s.df.shape[1]} colonnes · "
-                       f"{int(s.df.isna().sum().sum())} valeur(s) manquante(s)".replace(",", " "))
-        st.caption("PROGRESSION")
-        for etape, faite in etat.progression():
-            st.markdown(f"✅ {etape}" if faite else f":gray[○ {etape}]")
+        theme.choix_theme()
+        with st.container(border=True):
+            st.caption("JEU DE DONNÉES COURANT")
+            if s.df is None:
+                st.write("Aucun")
+            else:
+                st.write(f"**{s.nom_dataset}**")
+                st.caption(f"{len(s.df):,} lignes × {s.df.shape[1]} colonnes · "
+                           f"{int(s.df.isna().sum().sum())} valeur(s) manquante(s)".replace(",", " "))
+        with st.container(border=True):
+            etapes = etat.progression()
+            faites = sum(faite for _, faite in etapes)
+            st.caption(f"PROGRESSION · {faites}/{len(etapes)}")
+            st.progress(faites / len(etapes) if etapes else 0.0)
+            for etape, faite in etapes:
+                st.markdown(f":green[:material/check_circle:] {etape}" if faite
+                            else f":gray[:material/radio_button_unchecked: {etape}]")
 
 
 etat.afficher_annonce()

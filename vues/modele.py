@@ -2,10 +2,10 @@
 
 import streamlit as st
 
-from mlapp import donnees, etat, evaluation, graphiques, interface, modeles
+from mlapp import donnees, etat, evaluation, graphiques, interface, modeles, theme
 from mlapp.modeles import CLUSTERING
 
-st.title("Modèle")
+theme.entete("Modèle", "Prédisez une variable ou trouvez des groupes, avec des réglages par défaut.", "modele", "Étape 4")
 df = etat.exiger_donnees()
 s = st.session_state
 

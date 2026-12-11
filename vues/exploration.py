@@ -2,10 +2,10 @@
 
 import streamlit as st
 
-from mlapp import donnees, etat, evaluation, graphiques, interface, interpretation
+from mlapp import donnees, etat, evaluation, graphiques, interface, interpretation, theme
 from mlapp import types_variables as tv
 
-st.title("Exploration")
+theme.entete("Exploration", "Choisissez une ou deux variables : le bon graphique s'affiche, avec une phrase pour le lire.", "exploration", "Étape 2")
 df = etat.exiger_donnees()
 s = st.session_state
 types = s.types

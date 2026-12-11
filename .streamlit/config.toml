@@ -1,5 +1,40 @@
+# Valeurs communes (et thème clair complet pour les versions de Streamlit sans [theme.light] / [theme.dark]).
 [theme]
-primaryColor = "#2563eb"
+base = "light"
+primaryColor = "#6366f1"
+backgroundColor = "#f8f9ff"
+secondaryBackgroundColor = "#eef0fb"
+textColor = "#1e1b4b"
+linkColor = "#7c3aed"
+borderColor = "#e4e4f3"
+baseRadius = "0.75rem"
+font = "sans-serif"
+
+# Thème clair
+[theme.light]
+primaryColor = "#6366f1"
+backgroundColor = "#f8f9ff"
+secondaryBackgroundColor = "#eef0fb"
+textColor = "#1e1b4b"
+linkColor = "#7c3aed"
+borderColor = "#e4e4f3"
+
+[theme.light.sidebar]
+backgroundColor = "#f1f0ff"
+secondaryBackgroundColor = "#ffffff"
+
+# Thème sombre
+[theme.dark]
+primaryColor = "#818cf8"
+backgroundColor = "#0f1020"
+secondaryBackgroundColor = "#1a1b31"
+textColor = "#e5e7ff"
+linkColor = "#a78bfa"
+borderColor = "#2c2d4a"
+
+[theme.dark.sidebar]
+backgroundColor = "#14152a"
+secondaryBackgroundColor = "#1d1e38"
 
 [server]
 maxUploadSize = 200

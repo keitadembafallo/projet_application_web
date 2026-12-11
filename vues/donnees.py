@@ -3,11 +3,10 @@
 import pandas as pd
 import streamlit as st
 
-from mlapp import donnees, etat, export, interface
+from mlapp import donnees, etat, export, interface, theme
 from mlapp import types_variables as tv
 
-st.title("Données")
-st.write("Chargez le jeu de données à analyser. Il remplacera le jeu courant.")
+theme.entete("Données", "Chargez le jeu de données à analyser. Il remplacera le jeu courant.", "donnees", "Étape 1")
 if etat.nombre_modeles():
     st.warning(f"Charger un nouveau jeu effacera les {etat.nombre_modeles()} modèle(s) entraîné(s) et leurs résultats, "
                "pour ne pas les confondre avec ceux du nouveau jeu. Exportez-les d'abord si vous voulez les garder.",

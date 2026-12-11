@@ -2,9 +2,9 @@
 
 import streamlit as st
 
-from mlapp import etat, interface
+from mlapp import etat, interface, theme
 
-st.title("Trouver le meilleur modèle")
+theme.entete("Trouver le meilleur modèle", "Toutes les méthodes adaptées sont essayées : la meilleure vous est présentée.", "meilleur", "Étape 4 · automatique")
 df = etat.exiger_donnees()
 st.write("L'application essaie toutes les méthodes adaptées à vos données, avec leurs réglages par défaut, "
          "et vous présente la meilleure.")

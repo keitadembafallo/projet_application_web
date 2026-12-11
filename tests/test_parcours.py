@@ -165,20 +165,20 @@ def _bouton(at, libelle):
 
 
 def _progression(at):
-    return [m.value for m in at.sidebar.markdown if m.value.startswith(("✅", ":gray["))]
+    return [m.value for m in at.sidebar.markdown if m.value.startswith((":green[", ":gray["))]
 
 
 def test_chaque_page_se_charge_avec_et_sans_donnees():
     at = AppTest.from_file(APP, default_timeout=180).run()
     _pages_sans_exception(at, "sans données")
-    assert _progression(at) == [":gray[○ Données chargées]", ":gray[○ Données prêtes]", ":gray[○ Au moins un modèle entraîné]"]
+    assert _progression(at) == [":gray[:material/radio_button_unchecked: Données chargées]", ":gray[:material/radio_button_unchecked: Données prêtes]", ":gray[:material/radio_button_unchecked: Au moins un modèle entraîné]"]
 
     at.switch_page("vues/accueil.py").run()
     at.selectbox[0].set_value("Titanic (à nettoyer)")
     _bouton(at, "Charger ce jeu d'exemple").click().run()
     assert at.session_state.nom_dataset == "Titanic (à nettoyer)"
     _pages_sans_exception(at, "Titanic brut")
-    assert _progression(at)[:2] == ["✅ Données chargées", ":gray[○ Données prêtes]"]
+    assert _progression(at)[:2] == [":green[:material/check_circle:] Données chargées", ":gray[:material/radio_button_unchecked: Données prêtes]"]
 
     at.switch_page("vues/exploration.py").run()
     at.multiselect[0].set_value(["sex", "fare"]).run()
@@ -187,12 +187,12 @@ def test_chaque_page_se_charge_avec_et_sans_donnees():
     at.switch_page("vues/preparation.py").run()
     _bouton(at, "Préparer mes données").click().run()
     assert any("Vos données ont été préparées" in m.value for m in at.success)
-    assert "✅ Données prêtes" in _progression(at)
+    assert ":green[:material/check_circle:] Données prêtes" in _progression(at)
     at.switch_page("vues/modele.py").run()
     _bouton(at, "Entraîner").click().run()
     assert at.session_state.resultats
     _pages_sans_exception(at, "avec un modèle")
-    assert _progression(at) == ["✅ Données chargées", "✅ Données prêtes", "✅ Au moins un modèle entraîné"]
+    assert _progression(at) == [":green[:material/check_circle:] Données chargées", ":green[:material/check_circle:] Données prêtes", ":green[:material/check_circle:] Au moins un modèle entraîné"]
 
 
 @pytest.mark.parametrize("nom", list(donnees.EXEMPLES))

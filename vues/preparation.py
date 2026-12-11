@@ -4,11 +4,11 @@ import dataclasses
 
 import streamlit as st
 
-from mlapp import donnees, etat, export, interface
+from mlapp import donnees, etat, export, interface, theme
 from mlapp import pretraitement as pt
 from mlapp import types_variables as tv
 
-st.title("Préparation")
+theme.entete("Préparation", "Les problèmes des données sont repérés automatiquement ; vous validez les corrections.", "preparation", "Étape 3")
 df = etat.exiger_donnees()
 s = st.session_state
 st.write("L'application repère les problèmes de vos données et les corrige pour vous en un clic.")

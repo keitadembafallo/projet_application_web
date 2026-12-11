@@ -136,8 +136,7 @@ En régression, il minimise la variance dans chaque feuille.
 **Principe.** On applique le théorème de Bayes en supposant — naïvement — que les variables sont
 indépendantes à l'intérieur de chaque classe :
 
-$$P(c \mid x) \propto P(c)\,\prod_j P(x_j \mid c), \qquad
-P(x_j \mid c) = \frac{1}{\sqrt{2\pi\sigma_{cj}^2}}\exp\!\left(-\frac{(x_j-\mu_{cj})^2}{2\sigma_{cj}^2}\right)$$
+$$P(c \mid x) \propto P(c)\,\prod_j P(x_j \mid c), \qquad P(x_j \mid c) = \frac{1}{\sqrt{2\pi\sigma_{cj}^2}}\exp\!\left(-\frac{(x_j-\mu_{cj})^2}{2\sigma_{cj}^2}\right)$$
 
 L'apprentissage consiste simplement à calculer une moyenne et une variance par classe et par variable.
 

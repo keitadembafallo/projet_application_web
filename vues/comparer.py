@@ -2,10 +2,10 @@
 
 import streamlit as st
 
-from mlapp import etat, evaluation, interface
+from mlapp import etat, evaluation, interface, theme
 from mlapp.modeles import CLASSIFICATION, CLUSTERING, REGRESSION
 
-st.title("Comparer les modèles")
+theme.entete("Comparer les modèles", "Vos modèles côte à côte, du meilleur au moins bon.", "comparer", "Bilan")
 etat.exiger_donnees()
 s = st.session_state
 st.write("Les modèles que vous avez entraînés (page Modèle) ou gardés (page Trouver le meilleur modèle), "

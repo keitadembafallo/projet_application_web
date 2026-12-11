@@ -4,9 +4,9 @@ import json
 
 import streamlit as st
 
-from mlapp import etat, evaluation, export, graphiques
+from mlapp import etat, evaluation, export, graphiques, theme
 
-st.title("Export")
+theme.entete("Export", "Téléchargez les données préparées, les résultats, les graphiques et les modèles.", "export", "Étape 5")
 df = etat.exiger_donnees()
 s = st.session_state
 base = export.nom_fichier(s.nom_dataset)

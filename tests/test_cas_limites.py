@@ -282,8 +282,8 @@ def test_progression_coude_et_archive_lies_aux_donnees_courantes():
     at.switch_page("vues/accueil.py").run()
     at.selectbox[0].set_value("Wine (classification / clustering, propre)")
     _bouton(at, "Charger ce jeu d'exemple").click().run()
-    progression = [m.value for m in at.sidebar.markdown if m.value.startswith(("✅", ":gray["))]
-    assert progression[-1] == ":gray[○ Au moins un modèle entraîné]"
+    progression = [m.value for m in at.sidebar.markdown if m.value.startswith((":green[", ":gray["))]
+    assert progression[-1] == ":gray[:material/radio_button_unchecked: Au moins un modèle entraîné]"
     assert at.session_state.resultats == {}  # les modèles d'Iris sont effacés : pas de confusion avec Wine
     at.switch_page("vues/modele.py").run()
     at.segmented_control[0].set_value("Trouver des groupes").run()

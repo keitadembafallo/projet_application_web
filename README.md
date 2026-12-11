@@ -16,7 +16,8 @@ streamlit run app.py
 ```
 
 L'application s'ouvre dans le navigateur à l'adresse http://localhost:8501.
-Python 3.10 ou plus récent est requis.
+Python 3.10 ou plus récent est requis. L'export des figures en image utilise Google Chrome (via le paquet kaleido) ; sans Chrome,
+les figures sont exportées en HTML.
 
 ## Inspiration SPSS
 
@@ -47,7 +48,7 @@ et résultats de l'ancien (un avertissement le signale avant), pour éviter tout
 | Algorithmes de Machine Learning | Page **Modèle** : la tâche est déduite du type de la variable à prédire, seuls les algorithmes adaptés sont proposés (11 au total), chaque méthode choisit automatiquement ses variables sur le seul jeu d'entraînement (régression simple : la plus corrélée ; arbre et forêt : toutes ; SVM et réseau de neurones : information mutuelle ; autres : sélection pas à pas en validation croisée), désactivable dans les options avancées ; hyperparamètres dans les options avancées. K-means : nombre de groupes choisi automatiquement (silhouette la plus élevée entre 2 et 10, coude indiqué en comparaison) et annoncé. Page **Trouver le meilleur modèle** : essaie toutes les méthodes adaptées (classées par validation croisée) et garde la meilleure. Page **Comparer les modèles** : les modèles entraînés côte à côte |
 | Validation des modèles | Découpage entraînement/test, validation croisée k-fold, comparaison entraînement/test (sur-apprentissage), méthode du coude |
 | Visualisation des résultats | Matrice de confusion, courbe ROC, réel/prédit, résidus, importance des variables, courbe d'apprentissage, groupes, chacun avec « Comment lire ce graphique » ; explication en phrases (niveau bon / moyen / faible, alertes sur-apprentissage, fuite, classes déséquilibrées) ; comparaison des modèles entraînés en tableau (du meilleur au moins bon, toutes les métriques dans un bloc replié) |
-| Exportation des résultats | Page **Export** : données (CSV, Excel), métriques, prédictions, figures (HTML autonome, lisible sans Internet ; PNG par l'appareil photo de chaque graphique), modèles (.joblib), archive ZIP complète |
+| Exportation des résultats | Page **Export** : données (CSV, Excel), métriques, prédictions, figures (images PNG sur fond blanc ; à défaut, HTML autonome lisible sans Internet), modèles (.joblib), archive ZIP complète |
 | Documentation et tutoriels | Page **Tutoriels** (parcours en 5 étapes, types de variables, métriques, fiche de chaque algorithme), ce README, code commenté |
 
 ## Algorithmes

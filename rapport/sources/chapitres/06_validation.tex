@@ -1,0 +1,171 @@
+Un modèle n'a de valeur que si ses performances sont mesurées honnêtement et comprises par celui qui
+l'utilise. Ce chapitre décrit le protocole de validation, les métriques, l'interprétation automatique des
+résultats, les visualisations proposées et la recherche du meilleur modèle.
+
+\section{Protocole de validation}
+\label{sec:protocole}
+
+\subsection{Découpage entraînement / test}
+Les données sont séparées en un \textbf{jeu d'entraînement} (80~\% par défaut, de 50 à 90~\% dans les options
+avancées) et un \textbf{jeu de test} (20~\%) mis de côté. En classification, le découpage est
+\textbf{stratifié} : chaque classe garde la même proportion dans les deux jeux. La graine aléatoire (42 par
+défaut) rend le découpage reproductible.
+
+\begin{encadre}[title=Règle d'or : le jeu de test n'est jamais vu]
+Toutes les opérations qui apprennent quelque chose des données sont faites sur le seul jeu d'entraînement : la
+standardisation (calculée dans un \code{Pipeline} scikit-learn), la sélection des variables
+(section~\ref{sec:selection}), le choix du nombre de groupes et l'entraînement lui-même. Le jeu de test ne sert
+qu'à la mesure finale.
+\end{encadre}
+
+\subsection{Validation croisée}
+Un seul découpage peut être chanceux ou malchanceux. La \textbf{validation croisée à $k$ plis} \cite{kohavi1995}
+découpe les données en $k$ parts ; le modèle est entraîné $k$ fois sur $k-1$ parts et évalué sur la part restante.
+L'application rapporte la moyenne et l'écart-type des $k$ scores :
+\begin{equation}
+  \overline{\text{score}} = \frac1k\sum_{j=1}^{k}\text{score}_j, \qquad
+  s = \sqrt{\frac1k\sum_{j=1}^{k}\left(\text{score}_j-\overline{\text{score}}\right)^2}.
+\end{equation}
+Par défaut $k=5$ (3, 5 ou 10 au choix). Les plis sont stratifiés en classification. Le nombre de plis
+effectivement utilisé est réduit si nécessaire pour que chaque part de test contienne chaque classe
+(classification) ou au moins deux lignes (régression, le $R^2$ d'une seule ligne n'étant pas défini).
+
+\subsection{Comparaison entraînement / test}
+Le score est aussi calculé sur le jeu d'entraînement. Un écart important entre les deux signale un
+\textbf{sur-apprentissage} : le modèle a appris par cœur les exemples au lieu d'en extraire une règle générale.
+
+\section{Métriques}
+Le tableau~\ref{tab:metriques} récapitule les métriques calculées selon la tâche ; la première de chaque tâche est
+la \textbf{métrique principale} qui sert à classer les modèles.
+
+\begin{table}[H]
+\centering
+\caption{Métriques calculées par l'application}
+\label{tab:metriques}
+\small
+\renewcommand{\arraystretch}{1.35}
+\begin{tabularx}{\linewidth}{@{}l l Y@{}}
+\toprule
+\textbf{Tâche} & \textbf{Métrique} & \textbf{Définition et lecture} \\
+\midrule
+\multirow{4}{*}{Régression}
+ & $R^2$ & $1-\frac{\sum_i(y_i-\hat y_i)^2}{\sum_i(y_i-\bar y)^2}$ ; part de la variance expliquée (1 = parfait,
+   $\leq 0$ = pas mieux que la moyenne). \\
+ & MAE & $\frac1n\sum_i|y_i-\hat y_i|$ ; erreur moyenne, dans l'unité de la cible. \\
+ & MSE & $\frac1n\sum_i(y_i-\hat y_i)^2$ ; pénalise davantage les grosses erreurs. \\
+ & RMSE & $\sqrt{\text{MSE}}$ ; même unité que la cible. \\
+\midrule
+\multirow{5}{*}{Classification}
+ & Exactitude & $\frac{\text{VP}+\text{VN}}{n}$ ; part des prédictions correctes. \\
+ & Précision & $\frac{\text{VP}}{\text{VP}+\text{FP}}$ ; fiabilité d'une prédiction positive (moyenne pondérée par
+   classe). \\
+ & Rappel & $\frac{\text{VP}}{\text{VP}+\text{FN}}$ ; part des positifs retrouvés. \\
+ & F1 & $2\,\frac{\text{précision}\times\text{rappel}}{\text{précision}+\text{rappel}}$ ; compromis des deux. \\
+ & AUC & Aire sous la courbe ROC ; probabilité qu'un positif soit mieux classé qu'un négatif (0,5 = hasard). \\
+\midrule
+\multirow{4}{*}{Groupes}
+ & Silhouette & Voir section~\ref{sec:choixk} ; de $-1$ à 1, plus haut = groupes plus nets. \\
+ & Inertie & Somme des carrés des distances aux centres ; baisse toujours quand $k$ augmente. \\
+ & Davies-Bouldin & Ressemblance moyenne de chaque groupe avec son plus proche voisin \cite{davies1979} ; plus bas =
+   mieux. \\
+ & Calinski-Harabasz & Rapport des dispersions entre et dans les groupes \cite{calinski1974} ; plus haut = mieux. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Interprétation automatique des résultats}
+Les chiffres seuls ne disent pas à un non-spécialiste si son modèle est bon. Le module \fichier{interpretation.py}
+traduit chaque résultat en un \textbf{niveau} (bon, moyen, faible), affiché dans un
+encadré vert, jaune ou rouge, accompagné de phrases et d'alertes.
+
+\subsection{Niveau de qualité}
+\paragraph{Classification.} Une exactitude de 90~\% est excellente si les classes sont équilibrées, mais médiocre
+si 90~\% des exemples appartiennent à la même classe. L'application compare donc l'exactitude $a$ du modèle à
+celle, $a_0$, de la réponse naïve \enquote{toujours la classe la plus fréquente}, et calcule le \textbf{gain
+relatif}, c'est-à-dire la part du chemin parcourue entre cette réponse naïve et un modèle parfait :
+\begin{equation}
+  g = \frac{a-a_0}{1-a_0}.
+\end{equation}
+Le modèle est jugé \emph{bon} si $g \geq 0{,}5$, \emph{faible} si $g < 0{,}15$, \emph{moyen} entre les deux. Par
+exemple, sur Titanic, la réponse naïve atteint $a_0 = 62~\%$ ; une exactitude de 82~\% donne $g = 0{,}53$ (bon),
+tandis que 80~\% donne $g = 0{,}47$ (moyen).
+
+\paragraph{Régression.} Le niveau dépend du $R^2$ : bon si $R^2 \geq 0{,}7$, faible si $R^2 < 0{,}3$. Les phrases
+indiquent la part des variations expliquée et l'erreur moyenne dans l'unité de la cible.
+
+\paragraph{Groupes.} Le nombre de groupes retenu et la netteté de la séparation sont annoncés. Le niveau dépend
+de la silhouette : bon si $S \geq 0{,}5$, faible si $S < 0{,}25$, moyen entre les deux.
+
+\subsection{Alertes}
+Quatre situations déclenchent une alerte, quelle que soit la qualité affichée :
+\begin{itemize}
+  \item \textbf{sur-apprentissage} : le score d'entraînement dépasse le score de test de plus de 10 points (sauf
+        pour la forêt aléatoire, qui retient toujours ses données d'entraînement sans que cela soit anormal) ;
+  \item \textbf{classes déséquilibrées} : la classe la plus rare représente moins de 10~\% des cas ;
+        l'utilisateur est invité à vérifier dans la matrice de confusion que le modèle la reconnaît ;
+  \item \textbf{fuite de données} : une variable utilisée recopie à elle seule la variable à prédire ;
+  \item \textbf{apprentissage inachevé} : la régression logistique ou le réseau de neurones a atteint son nombre
+        maximal d'itérations sans converger.
+\end{itemize}
+
+\section{Visualisation des résultats}
+Chaque modèle entraîné est présenté par une fiche : l'encadré d'explication, puis des onglets de graphiques
+choisis selon la tâche (tableau~\ref{tab:visus}), chacun suivi d'un paragraphe \enquote{Comment lire ce
+graphique}, un onglet \enquote{Prédire} pour appliquer le modèle à une nouvelle ligne saisie, et un bloc replié
+\enquote{Détails techniques} (scores entraînement et test, validation croisée pli par pli, scores par classe,
+hyperparamètres, variables retenues, règles de l'arbre ou équation de la régression).
+
+\begin{table}[H]
+\centering
+\caption{Graphiques de résultats selon la tâche}
+\label{tab:visus}
+\small
+\begin{tabularx}{\linewidth}{@{}l l Y@{}}
+\toprule
+\textbf{Tâche} & \textbf{Graphique} & \textbf{Usage} \\
+\midrule
+Régression & Courbe ajustée & Points et prédiction du modèle (une seule variable). \\
+ & Réel et prédit & Écart à la diagonale de prédiction parfaite. \\
+ & Résidus, distribution des résidus & Détecter un lien manqué, une erreur systématique. \\
+Classification & Matrice de confusion & Quelles classes sont confondues. \\
+ & Courbe ROC & Capacité à séparer les classes, à tous les seuils. \\
+Les deux & Importance des variables & Variables qui comptent le plus (arbres, coefficients). \\
+ & Courbe d'apprentissage & Évolution du coût du réseau de neurones au fil des époques. \\
+ & Validation croisée & Score de chaque pli : stabilité du résultat. \\
+Groupes & Groupes (projection ACP) & Points colorés par groupe et centres. \\
+ & Nombre de groupes & Inertie et silhouette pour $k = 2$ à 10. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Tous les graphiques sont produits avec Plotly : ils sont interactifs (zoom, survol des points) et la page Export
+les enregistre en images PNG sur fond blanc, prêtes à insérer dans un rapport.
+
+\section{Recherche et comparaison des modèles}
+\subsection{Trouver le meilleur modèle}
+Le bouton \enquote{Je ne sais pas quelle méthode choisir} lance la recherche automatique : chaque méthode adaptée
+à la tâche est entraînée avec ses réglages par défaut et sa propre sélection de variables, puis les méthodes sont
+classées. Jusqu'à 5\,000 lignes, le classement repose sur la \textbf{moyenne d'une validation croisée à 5 plis},
+plus fiable qu'un seul découpage ; au-delà, sur le score de test, plus rapide. Une méthode qui échoue est signalée
+sans interrompre la recherche. La page présente la méthode gagnante avec son explication, propose de la garder,
+puis affiche le classement complet.
+
+\subsection{Comparer les modèles}
+La page \enquote{Comparer les modèles} affiche côte à côte tous les modèles entraînés pendant la session, du
+meilleur au moins bon selon la métrique principale, avec toutes les métriques dans un bloc replié et le détail de
+chaque modèle.
+
+\section{Bilan du chapitre}
+\begin{bilan}{Bilan du chapitre~\ref{chap:validation}}{tab:bilan-validation}
+Protocole & Découpage 80/20 stratifié, validation croisée à 5 plis, graine fixée. &
+  Les scores sont honnêtes (test jamais vu) et reproductibles d'une exécution à l'autre. \\
+Métriques & Quatre par tâche ; une métrique principale pour classer. &
+  L'expert dispose du détail, le non-spécialiste d'un seul chiffre de référence. \\
+Niveau de qualité & Gain relatif (classification), $R^2$ (régression), silhouette (groupes). &
+  Le niveau tient compte de la difficulté : 90~\% d'exactitude n'est pas \enquote{bon} si la réponse naïve
+  fait déjà 90~\%. \\
+Alertes & Sur-apprentissage, déséquilibre, fuite, non-convergence. &
+  Les pièges classiques sont signalés même quand le score paraît bon. \\
+Recherche du meilleur modèle & Toutes les méthodes adaptées, classées par validation croisée. &
+  L'utilisateur qui ne sait pas choisir obtient une recommandation justifiée. \\
+\end{bilan}

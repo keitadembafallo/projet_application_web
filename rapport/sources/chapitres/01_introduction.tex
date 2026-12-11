@@ -1,0 +1,47 @@
+\section*{Contexte}
+L'apprentissage automatique (\emph{Machine Learning}) est devenu un outil courant d'aide à la décision : prédire
+une quantité, reconnaître une catégorie, regrouper des individus qui se ressemblent. Les bibliothèques Python
+comme scikit-learn \cite{pedregosa2011} en ont démocratisé l'usage, mais leur emploi suppose encore de savoir
+programmer, de connaître les pièges méthodologiques (fuite de données, sur-apprentissage, données mal
+préparées) et de savoir lire les métriques obtenues. Pour un utilisateur non spécialiste, la distance entre un
+fichier de données et un modèle fiable reste grande.
+
+\section*{Problématique}
+Le projet de fin de module demande de développer une application Python polyvalente qui analyse un jeu de
+données qualitatives ou quantitatives à l'aide de plusieurs familles d'algorithmes : régressions linéaires
+(simple, multiple, polynomiale) et logistique, arbres de décision, naïf bayésien, SVM, forêts aléatoires,
+plus proches voisins, K-means et réseaux de neurones. L'application doit couvrir tout le cycle d'une analyse :
+création ou import des données, représentation graphique, préparation, choix et validation d'un modèle,
+visualisation et export des résultats, documentation.
+
+La question qui a guidé nos choix est la suivante : \emph{comment rendre ce cycle complet accessible à une
+personne sans formation technique, sans lui laisser faire d'erreur méthodologique, tout en restant rigoureux
+pour un utilisateur averti ?}
+
+\section*{Objectifs}
+Nous nous sommes fixé les objectifs suivants :
+\begin{itemize}
+  \item couvrir \textbf{toutes les fonctionnalités de l'énoncé} et les onze algorithmes demandés ;
+  \item proposer un \textbf{parcours guidé} en cinq étapes, avec des réglages par défaut sûrs et des options
+        avancées repliées, sur le modèle du logiciel SPSS ;
+  \item \textbf{automatiser les décisions méthodologiques} les plus sujettes à erreur : type des variables,
+        préparation des données, choix de la tâche, choix des variables, choix du nombre de groupes ;
+  \item \textbf{expliquer les résultats} en phrases simples et signaler les situations douteuses ;
+  \item garantir la \textbf{qualité du code} : architecture en couches, messages d'erreur lisibles, tests
+        automatisés.
+\end{itemize}
+
+Le code complet de l'application, ses jeux d'exemple, ses tests et les sources de ce rapport sont publiés
+sur GitHub : \depot. L'annexe~\ref{ann:installation} explique comment l'installer et la lancer.
+
+\section*{Organisation du rapport}
+Le chapitre~\ref{chap:contexte} présente l'énoncé, l'analyse des besoins, les choix technologiques et
+l'organisation du travail en équipe. Le chapitre~\ref{chap:architecture} décrit l'architecture logicielle et le
+parcours utilisateur. Le chapitre~\ref{chap:donnees} traite de l'acquisition, de l'exploration et de la
+préparation des données ; le chapitre~\ref{chap:algorithmes} des onze algorithmes et des mécanismes de choix
+automatique ; le chapitre~\ref{chap:validation} de la validation, de l'interprétation et de la visualisation des
+résultats. Le chapitre~\ref{chap:application} présente l'application au travers de captures d'écran. Le
+chapitre~\ref{chap:resultats} rapporte les résultats expérimentaux obtenus sur six jeux de données, et le
+chapitre~\ref{chap:qualite} l'export, la documentation et les tests. Une conclusion dresse le bilan, les limites et
+les perspectives du travail. Chaque chapitre se termine par un \textbf{tableau bilan} qui résume
+ses points clés et leur interprétation.

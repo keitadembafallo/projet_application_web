@@ -214,7 +214,7 @@ def test_noms_de_fichiers_et_archive_sans_collision():
     assert export.nom_fichier("Forêt aléatoire — ça marche") == "foret_aleatoire_ca_marche"
     df = donnees.charger_exemple("Iris (classification, propre)")
     r = modeles.entrainer(df, CLASSIFICATION, "knn", {}, [c for c in df.columns if c != "target"], "target")
-    noms = zipfile.ZipFile(io.BytesIO(export.archive_complete({"KNN": r, "knn": r}, df, "Iris", [], {}))).namelist()
+    noms = zipfile.ZipFile(io.BytesIO(export.archive_complete({"KNN": r, "knn": r}, df, "Iris", [], {}, en_image=False))).namelist()
     assert {"modeles/knn/modele.joblib", "modeles/knn_2/modele.joblib"} <= set(noms)
 
 

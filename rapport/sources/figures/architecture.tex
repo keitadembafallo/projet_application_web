@@ -1,0 +1,37 @@
+% Architecture en couches. Style sobre : boîtes blanches à bord gris, pas de fond coloré.
+% Les modules de mlapp/ liés à Streamlit ont un bord en pointillés.
+\begin{tikzpicture}[
+  font=\small,
+  bande/.style={draw=grisclair,thick},
+  titre/.style={anchor=west,font=\bfseries\small,text=encre},
+  mod/.style={draw=gris,fill=white,minimum width=2.6cm,minimum height=0.85cm,
+              align=center,font=\footnotesize,inner sep=2pt,text=encre},
+  lie/.style={mod,dashed},
+  lib/.style={draw=gris,fill=white,minimum width=3cm,minimum height=0.75cm,font=\footnotesize,text=encre},
+  fl/.style={-{Stealth[length=2.4mm]},thick,gris}]
+  % --- couche présentation
+  \draw[bande] (0,0.45) rectangle (15,-1.55);
+  \node[titre] at (0.15,0.12) {Couche présentation (Streamlit) : \texttt{app.py}, \texttt{vues/}};
+  \foreach \x/\t in {1.5/{\textbf{app.py}\\navigation},4.5/{accueil\\données},7.5/{exploration\\préparation},
+                     10.5/{modèle\\comparaisons},13.5/{export\\tutoriels}}
+    \node[mod] at (\x,-0.85) {\t};
+  % --- couche métier
+  \draw[fl] (7.5,-1.6) -- (7.5,-2.2);
+  \draw[bande] (0,-2.25) rectangle (15,-5.45);
+  \node[titre] at (0.15,-2.58) {Couche métier : paquet \texttt{mlapp/}};
+  \node[anchor=east,font=\scriptsize\itshape,text=gris] at (14.85,-2.58) {en pointillés : modules liés à Streamlit};
+  \node[lie] at (1.5,-3.45) {etat.py\\état de session};
+  \node[lie] at (4.5,-3.45) {interface.py\\theme.py};
+  \foreach \x/\t in {7.5/{donnees.py\\types\_variables.py},10.5/{pretraitement.py\\diagnostic},
+                     13.5/{modeles.py\\entraînement}}
+    \node[mod] at (\x,-3.45) {\t};
+  \foreach \x/\t in {1.5/{evaluation.py\\métriques},4.5/{interpretation.py\\phrases, alertes},
+                     7.5/{graphiques.py\\figures Plotly},10.5/{export.py\\fichiers, images, ZIP},13.5/{tutoriels.py\\textes}}
+    \node[mod] at (\x,-4.65) {\t};
+  % --- bibliothèques
+  \draw[fl] (7.5,-5.5) -- (7.5,-6.1);
+  \draw[bande] (0,-6.15) rectangle (15,-7.95);
+  \node[titre] at (0.15,-6.48) {Bibliothèques};
+  \foreach \x/\t in {2.1/{pandas, NumPy},5.7/{scikit-learn},9.3/{Plotly, kaleido},12.9/{joblib, openpyxl, xlrd}}
+    \node[lib] at (\x,-7.3) {\t};
+\end{tikzpicture}

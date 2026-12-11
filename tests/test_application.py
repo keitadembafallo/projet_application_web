@@ -180,7 +180,7 @@ def test_archive_complete():
     resultats = {"KNN": entrainer("knn", CLASSIFICATION), "K-means": entrainer("kmeans", CLUSTERING)}
     figures = {n: graphiques.figures_resultat(r) for n, r in resultats.items()}
     df = donnees.charger_exemple("Iris (classification, propre)")
-    contenu = zipfile.ZipFile(io.BytesIO(export.archive_complete(resultats, df, "Iris", ["étape 1"], figures))).namelist()
+    contenu = zipfile.ZipFile(io.BytesIO(export.archive_complete(resultats, df, "Iris", ["étape 1"], figures, en_image=False))).namelist()
     for attendu in ["donnees_preparees.csv", "rapport.md", "comparaison_modeles.csv", "modeles/knn/modele.joblib",
                     "modeles/knn/predictions.csv", "modeles/knn/fiche.json", "modeles/k-means/figures/groupes.html"]:
         assert attendu in contenu

@@ -5,7 +5,9 @@ from __future__ import annotations
 import io
 import json
 import re
+import threading
 import unicodedata
+import warnings
 import zipfile
 from datetime import datetime
 
@@ -80,6 +82,54 @@ def modele_en_joblib(nom: str, r: dict) -> bytes:
     return tampon.getvalue()
 
 
+# Rendu des images : plotly passe par kaleido, qui pilote Google Chrome. Chrome est lancé une seule fois puis gardé
+# ouvert (une image prend alors une fraction de seconde au lieu de plusieurs secondes). Ce Chrome partagé ne traite
+# qu'une demande à la fois : le verrou les met en file.
+_verrou_image = threading.Lock()
+_images: bool | None = None   # None : pas encore essayé
+
+
+def _png(fig: go.Figure) -> bytes:
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return fig.to_image(format="png", width=fig.layout.width or 1000, height=fig.layout.height or 600, scale=2)
+
+
+def _demarrer_rendu() -> bool:
+    try:
+        import kaleido
+    except ImportError:
+        return False
+    reussi = []
+
+    def essai():
+        kaleido.start_sync_server(silence_warnings=True)
+        reussi.append(len(_png(go.Figure())) > 0)
+
+    # Sans Chrome, kaleido peut attendre indéfiniment : l'essai se fait dans un thread, avec une limite de temps.
+    fil = threading.Thread(target=essai, daemon=True)
+    fil.start()
+    fil.join(60)
+    return bool(reussi and reussi[0])
+
+
+def images_disponibles() -> bool:
+    """Vrai si les figures peuvent être enregistrées en PNG (paquet kaleido et Google Chrome présents).
+    Le premier appel démarre Chrome (quelques secondes) ; les suivants répondent tout de suite."""
+    global _images
+    with _verrou_image:
+        if _images is None:
+            _images = _demarrer_rendu()
+    return _images
+
+
+def figure_en_png(fig) -> bytes:
+    """Image PNG de la figure, sur fond blanc, en haute résolution. Appeler ``images_disponibles()`` avant."""
+    fig = go.Figure(fig).update_layout(template="plotly_white")
+    with _verrou_image:
+        return _png(fig)
+
+
 def figure_en_html(fig, plotlyjs: str | bool = True) -> bytes:
     """Page HTML de la figure. Par défaut plotly.js est intégré : le fichier s'ouvre seul, sans Internet.
     Avec un chemin (ex. "../plotly.min.js"), la page charge plotly.js depuis ce fichier voisin."""
@@ -114,12 +164,19 @@ def rapport_markdown(resultats: dict, nom_dataset: str, historique: list[str]) -
     return "\n".join(lignes)
 
 
-def archive_complete(resultats: dict, df: pd.DataFrame, nom_dataset: str, historique: list[str], figures_par_modele: dict) -> bytes:
-    """Archive ZIP : données préparées, comparatif, puis un dossier par modèle."""
+def archive_complete(resultats: dict, df: pd.DataFrame, nom_dataset: str, historique: list[str], figures_par_modele: dict,
+                     en_image: bool | None = None) -> bytes:
+    """Archive ZIP : données préparées, comparatif, puis un dossier par modèle.
+
+    Les figures sont des images PNG ; si l'export en image n'est pas possible (``en_image`` faux, ou par défaut
+    ``images_disponibles()`` faux), ce sont des pages HTML qui partagent une seule copie de plotly.js."""
+    if en_image is None:
+        en_image = images_disponibles()
     tampon = io.BytesIO()
     with zipfile.ZipFile(tampon, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("donnees_preparees.csv", en_csv(df))
-        archive.writestr("plotly.min.js", get_plotlyjs())  # une seule copie, partagée par toutes les figures
+        if not en_image:
+            archive.writestr("plotly.min.js", get_plotlyjs())  # une seule copie, partagée par toutes les figures
         archive.writestr("rapport.md", rapport_markdown(resultats, nom_dataset, historique))
         if resultats:
             archive.writestr("comparaison_modeles.csv", en_csv(evaluation.tableau_comparatif(resultats)))
@@ -133,5 +190,8 @@ def archive_complete(resultats: dict, df: pd.DataFrame, nom_dataset: str, histor
             archive.writestr(f"{dossier}/fiche.json", json.dumps(fiche(nom, r), ensure_ascii=False, indent=2))
             archive.writestr(f"{dossier}/predictions.csv", en_csv(predictions(r)))
             for titre, fig in figures_par_modele.get(nom, {}).items():
-                archive.writestr(f"{dossier}/figures/{nom_fichier(titre)}.html", figure_en_html(fig, "../../../plotly.min.js"))
+                if en_image:
+                    archive.writestr(f"{dossier}/figures/{nom_fichier(titre)}.png", figure_en_png(fig))
+                else:
+                    archive.writestr(f"{dossier}/figures/{nom_fichier(titre)}.html", figure_en_html(fig, "../../../plotly.min.js"))
     return tampon.getvalue()

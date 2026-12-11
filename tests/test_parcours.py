@@ -231,7 +231,7 @@ def test_archive_avec_une_seule_copie_de_plotly():
     df = donnees.charger_exemple("Iris (classification, propre)")
     variables = [c for c in df.columns if c != "target"]
     r = modeles.entrainer(df, modeles.CLASSIFICATION, "knn", {}, variables, "target")
-    contenu = export.archive_complete({"KNN": r}, df, "Iris", [], {"KNN": graphiques.figures_resultat(r)})
+    contenu = export.archive_complete({"KNN": r}, df, "Iris", [], {"KNN": graphiques.figures_resultat(r)}, en_image=False)
     archive = zipfile.ZipFile(io.BytesIO(contenu))
     signature = get_plotlyjs()[:300].encode("utf-8")
     copies = [n for n in archive.namelist() if signature in archive.read(n)]
@@ -241,3 +241,21 @@ def test_archive_avec_une_seule_copie_de_plotly():
     for nom in figures:
         html = archive.read(nom)
         assert len(html) < 200_000 and b'src="../../../plotly.min.js"' in html
+
+
+def test_figures_en_png():
+    import io
+    import zipfile
+
+    if not export.images_disponibles():
+        pytest.skip("export en image indisponible (kaleido ou Google Chrome absent)")
+    df = donnees.charger_exemple("Iris (classification, propre)")
+    variables = [c for c in df.columns if c != "target"]
+    r = modeles.entrainer(df, modeles.CLASSIFICATION, "knn", {}, variables, "target")
+    figures = graphiques.figures_resultat(r)
+    image = export.figure_en_png(next(iter(figures.values())))
+    assert image.startswith(b"\x89PNG")
+    archive = zipfile.ZipFile(io.BytesIO(export.archive_complete({"KNN": r}, df, "Iris", [], {"KNN": figures})))
+    noms = [n for n in archive.namelist() if n.startswith("modeles/knn/figures/")]
+    assert len(noms) == len(figures) and all(n.endswith(".png") for n in noms)
+    assert "plotly.min.js" not in archive.namelist()

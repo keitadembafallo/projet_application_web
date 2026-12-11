@@ -1,0 +1,77 @@
+\section*{Bilan}
+Ce projet avait pour objectif de développer une application Python polyvalente d'analyse de données et
+d'apprentissage automatique. \appli{} répond à l'ensemble de l'énoncé : elle permet de créer, d'importer ou
+d'extraire des données, de les représenter graphiquement, de les préparer, d'entraîner et de valider les onze
+algorithmes demandés, de visualiser et d'exporter les résultats, et elle est documentée à la fois pour
+l'utilisateur et pour le développeur.
+
+Au-delà de la couverture fonctionnelle, nous avons cherché à rendre ce cycle complet \textbf{accessible à un
+non-spécialiste sans sacrifier la rigueur}. Inspirée de SPSS, l'application associe un type à chaque variable et en
+déduit les choix valides ; elle prépare les données par des règles explicites, déduit la tâche, choisit les
+variables de chaque méthode et le nombre de groupes, classe les méthodes par validation croisée et explique ses
+résultats en phrases simples, avec des alertes. Les expériences sur six jeux de référence montrent que ces
+automatismes produisent des modèles de bonne qualité (exactitude de 0,834 sur Titanic, $R^2$ de 0,81 sur California
+Housing, cépages du jeu Wine retrouvés sans étiquette avec un indice de Rand ajusté de 0,897) et qu'ils détectent
+les pièges classiques : fuite de données, sur-apprentissage, classes déséquilibrées.
+
+Sur le plan technique, l'architecture en couches, qui isole la logique métier de l'interface, a permis
+d'écrire 164 tests automatisés et de faire évoluer l'interface en profondeur sans régression. Le projet nous a
+aussi appris à travailler en équipe avec une démarche agile et un outil de gestion de versions.
+
+Le tableau~\ref{tab:bilan-objectifs} reprend les objectifs fixés dans l'introduction et indique dans quelle mesure
+ils sont atteints.
+
+\begin{table}[H]
+\centering
+\caption{Bilan des objectifs du projet}
+\label{tab:bilan-objectifs}
+\small\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\linewidth}{@{}L{3.6cm} c L{4.2cm} Y@{}}
+\toprule
+\textbf{Objectif} & \textbf{Statut} & \textbf{Preuve} & \textbf{Interprétation} \\
+\midrule
+Couvrir l'énoncé et les onze algorithmes & \textbf{atteint} & Tableau~\ref{tab:besoins} ;
+  chapitre~\ref{chap:algorithmes}. & Chaque fonctionnalité demandée correspond à une page de l'application. \\
+Parcours guidé type SPSS & \textbf{atteint} & Cinq étapes, options avancées repliées
+  (chapitre~\ref{chap:application}). & Un non-spécialiste peut aller du fichier au modèle sans réglage. \\
+Automatiser les décisions méthodologiques & \textbf{atteint} & Préparation en un clic, tâche,
+  variables et $k$ automatiques. & Les erreurs les plus fréquentes (fuite, mauvaise tâche) deviennent impossibles. \\
+Expliquer les résultats & \textbf{atteint} & Niveau, phrases et quatre alertes
+  (chapitre~\ref{chap:validation}). & Le score est replacé dans son contexte (réponse naïve, sur-apprentissage). \\
+Qualité du code & \textbf{atteint} & Architecture en couches, 164 tests. & Le code est maintenable et
+  ses résultats sont vérifiés. \\
+Rigueur complète de la préparation & \textit{partiel} & Préparation calculée avant le découpage
+  (voir les limites). & Effet mesuré négligeable, mais une correction est prévue en perspective. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section*{Limites}
+\begin{itemize}
+  \item \textbf{Fuite \enquote{de méthode} lors de la préparation.} La préparation est calculée sur toutes les
+        lignes, avant le découpage entraînement/test : la médiane qui complète les valeurs manquantes et les
+        limites des valeurs extrêmes voient donc aussi les lignes de test. L'effet est négligeable : sur Titanic,
+        sur 20 découpages, la médiane de l'âge calculée sur toutes les lignes ne s'écarte que de 0,34 an en
+        moyenne (1 an au plus) de celle du seul jeu d'entraînement, alors que le choix du découpage fait à lui
+        seul varier l'exactitude de $\pm 3$ points. La variable à prédire n'est jamais transformée.
+  \item \textbf{Pas d'optimisation automatique des hyperparamètres} : les méthodes sont comparées avec leurs
+        réglages par défaut ; le réglage fin reste manuel.
+  \item \textbf{Données tabulaires uniquement} : pas de texte libre, d'images ni de séries temporelles.
+  \item \textbf{Volume} : l'application travaille en mémoire ; certaines méthodes (SVM, sélection pas à pas) sont
+        bridées sur les gros jeux de données.
+  \item \textbf{Session non persistante} : fermer le navigateur efface la session ; il faut exporter ses résultats.
+\end{itemize}
+
+\section*{Perspectives}
+\begin{itemize}
+  \item intégrer la préparation à l'intérieur de chaque découpage (un \code{Pipeline} scikit-learn complet) pour
+        supprimer la fuite de méthode ;
+  \item ajouter une recherche automatique d'hyperparamètres (recherche en grille ou bayésienne) dans
+        \enquote{Trouver le meilleur modèle} ;
+  \item enrichir l'interprétation avec des explications locales (valeurs de Shapley) et des courbes de dépendance
+        partielle ;
+  \item proposer d'autres algorithmes (\emph{gradient boosting}, DBSCAN, classification hiérarchique) et le
+        traitement des séries temporelles ;
+  \item déployer l'application en ligne (Streamlit Community Cloud ou conteneur Docker) et permettre la sauvegarde
+        d'une session de travail.
+\end{itemize}

@@ -1,0 +1,77 @@
+\chapter{Installation, démonstration et arborescence}
+\section{Installation et lancement}
+\label{ann:installation}
+L'application nécessite Python 3.10 ou plus récent. Le code se récupère depuis GitHub (\depot), puis s'installe
+depuis la racine du projet :
+
+\begin{lstlisting}[style=console,caption={Installation et lancement sous Windows (PowerShell)}]
+git clone https://github.com/keitadembafallo/projet_application_web.git
+cd projet_application_web
+py -3 -m venv .venv
+.venv\Scripts\activate          # Linux / macOS : source .venv/bin/activate
+pip install -r requirements.txt
+streamlit run app.py
+\end{lstlisting}
+
+L'application s'ouvre dans le navigateur à l'adresse \url{http://localhost:8501}. L'export des figures en
+images utilise Google Chrome (par l'intermédiaire de kaleido) ; s'il est absent, les figures sont exportées en
+pages HTML. Les tests se lancent et les
+jeux d'exemple se régénèrent avec les commandes suivantes :
+\begin{lstlisting}[style=console]
+python -m pytest tests -q
+py -3 scripts/generate_datasets.py
+\end{lstlisting}
+
+Le contenu du fichier \fichier{requirements.txt} est le suivant :
+\begin{lstlisting}[style=console]
+streamlit>=1.55    pandas>=2.2      numpy>=1.26     scikit-learn>=1.5   plotly>=6.1
+kaleido>=1.0       openpyxl>=3.1    xlrd>=2.0       joblib>=1.4         pytest>=8.0
+\end{lstlisting}
+
+\section{Parcours de démonstration}
+\label{ann:demo}
+Ce parcours de cinq minutes présente les fonctionnalités principales sur le jeu Titanic.
+\begin{enumerate}
+  \item \textbf{Accueil} → choisir \enquote{Titanic (à nettoyer)}, puis \enquote{Charger ce jeu d'exemple}. Dans la
+        page \textbf{Données}, le tableau \enquote{Vos variables} montre le type deviné de chaque colonne.
+  \item \textbf{Exploration} → choisir \code{sex} puis \code{survived} : barres groupées et phrase de lecture
+        (26~\% de décès chez les femmes, 81~\% chez les hommes). Essayer aussi \code{age} seule (histogramme).
+  \item \textbf{Préparation} → la variable à prédire est \code{survived}. Lire les recommandations :
+        \code{alive} recopie la variable à prédire (fuite de données), \code{deck} est trop incomplète,
+        \code{class} et \code{embark\_town} sont redondantes. Cliquer sur \enquote{Préparer mes données} : le
+        compte rendu s'affiche et la barre latérale coche \enquote{Données prêtes}.
+  \item \textbf{Modèle} → \enquote{Prédire une variable}, méthode \enquote{Régression logistique},
+        \enquote{Entraîner} : lire l'encadré d'explication et les graphiques. Puis \enquote{Je ne sais pas quelle
+        méthode choisir} : la page \textbf{Trouver le meilleur modèle} essaie toutes les méthodes ;
+        \enquote{Garder ce modèle}.
+  \item \textbf{Export} → télécharger une figure en image PNG, puis l'archive ZIP complète.
+\end{enumerate}
+
+\begin{remarque}[title=Pourquoi retirer \code{alive} ?]
+\code{alive} (\enquote{yes} / \enquote{no}) est une copie de \code{survived}. Utilisée pour prédire, elle donnerait
+une exactitude presque parfaite, mais fausse. Si une telle variable est utilisée malgré tout, l'explication du
+modèle le signale : \enquote{\og alive\_yes \fg{} reproduit la variable à prédire : le résultat est faussé}.
+\end{remarque}
+
+\section{Arborescence du projet}
+\label{ann:arborescence}
+\begin{lstlisting}[style=console]
+projet_application_web/
+|-- app.py                  point d'entrée Streamlit (navigation, barre latérale)
+|-- requirements.txt        dépendances
+|-- README.md               documentation d'installation et d'utilisation
+|-- .streamlit/config.toml  thèmes clair et sombre, réglages du serveur
+|-- assets/logo.svg         logo affiché dans la barre latérale
+|-- vues/                   une page par fichier
+|   |-- accueil.py  donnees.py  exploration.py  preparation.py  modele.py
+|   |-- comparaison.py  comparer.py  export.py  tutoriels.py
+|-- mlapp/                  logique métier
+|   |-- donnees.py  types_variables.py  pretraitement.py  modeles.py
+|   |-- evaluation.py  interpretation.py  graphiques.py  export.py
+|   |-- tutoriels.py  interface.py  etat.py  theme.py
+|-- datasets/               jeux d'exemple (clean/, raw/) et leur description
+|-- scripts/                génération des jeux d'exemple
+|-- tests/                  164 tests automatisés (pytest)
+|-- docs/                   plan Scrum
+|-- rapport/                ce rapport (PDF) et ses sources LaTeX
+\end{lstlisting}

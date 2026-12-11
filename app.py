@@ -32,7 +32,6 @@ navigation = st.navigation({
 def barre_laterale() -> None:
     s = st.session_state
     with st.sidebar:
-        theme.choix_theme()
         with st.container(border=True):
             st.caption("JEU DE DONNÉES COURANT")
             if s.df is None:

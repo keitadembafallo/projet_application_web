@@ -1,7 +1,7 @@
 """Apparence de l'application : palette, thème clair / sombre, icônes, en-têtes de page colorés.
 
 Tout le style visuel est ici. Les pages n'appellent que ``entete()`` et ``section()`` ;
-app.py appelle ``appliquer()`` (avant la page) et ``choix_theme()`` (dans la barre latérale).
+app.py appelle ``appliquer()`` (avant la page).
 
 Les deux thèmes sont déclarés dans .streamlit/config.toml ([theme.light] et [theme.dark]) : Streamlit
 colore lui-même ses composants. Les couleurs propres à l'application sont des variables CSS qui
@@ -316,73 +316,6 @@ _JS_SUIVI = """
 })();
 """
 
-# Bascule le thème sans recharger la page (les données chargées et les modèles sont conservés), en passant
-# par le menu ⋮ de Streamlit : boutons Clair / Sombre du menu (Streamlit ≥ 1.55), sinon la fenêtre
-# « Settings » → « Choose app theme » (versions plus anciennes). Le menu et la fenêtre restent invisibles.
-_JS_BASCULE = """
-(() => {
-  const voulu = "%s";
-  const attendre = (trouver, delai = 3000) => new Promise((ok, ko) => {
-    const debut = Date.now();
-    const essai = () => { const r = trouver(); if (r) return ok(r); if (Date.now() - debut > delai) return ko(); setTimeout(essai, 40); };
-    essai();
-  });
-  const cliquer = (el) => {
-    const r = el.getBoundingClientRect();
-    const o = {bubbles: true, cancelable: true, clientX: r.x + 4, clientY: r.y + 4, pointerType: 'mouse', isPrimary: true};
-    el.dispatchEvent(new PointerEvent('pointerdown', o)); el.dispatchEvent(new MouseEvent('mousedown', o));
-    el.dispatchEvent(new PointerEvent('pointerup', o)); el.dispatchEvent(new MouseEvent('mouseup', o));
-    el.dispatchEvent(new MouseEvent('click', o));
-  };
-  const masque = document.createElement('style');
-  masque.textContent = '[data-baseweb="popover"], [data-testid="stMainMenuPopover"], [role="dialog"], ' +
-    '[data-baseweb="modal"], [data-testid="stMainMenuList"] { opacity: 0 !important; }';
-  document.head.appendChild(masque);
-  const fin = () => setTimeout(() => masque.remove(), 250);
-  const menu = document.querySelector('[data-testid="stMainMenu"] button') || document.querySelector('#MainMenu button');
-  if (!menu) return fin();
-  menu.click();
-  (async () => {
-    try {
-      const liste = await attendre(() => document.querySelector('[data-testid="stMainMenuList"]') ||
-                                         document.querySelector('[data-testid="stMainMenuPopover"]'));
-      const direct = document.querySelector('[data-testid="stMainMenuItem-theme-' + voulu + '"]');
-      if (direct) {                                            // Streamlit récent : boutons dans le menu
-        direct.click();
-        await new Promise(r => setTimeout(r, 60));
-        if (document.querySelector('[data-testid="stMainMenuList"]')) menu.click();
-        return fin();
-      }
-      // Streamlit plus ancien : Settings → Choose app theme
-      const reglages = [...liste.querySelectorAll('li, [role="menuitem"], [role="option"], button')]
-        .find(e => e.textContent.trim().startsWith('Settings'));
-      if (!reglages) { menu.click(); return fin(); }
-      cliquer(reglages);
-      const fenetre = await attendre(() => [...document.querySelectorAll('[role="dialog"]')]
-        .find(d => d.textContent.includes('Choose app theme')));
-      const choix = fenetre.querySelector('[data-baseweb="select"] > div') || fenetre.querySelector('[role="combobox"]');
-      cliquer(choix);
-      const nom = (o) => o.textContent.trim();
-      const options = await attendre(() => {      // les options du thème (pas celles du menu ⋮ en train de se fermer)
-        const o = [...document.querySelectorAll('[role="option"]')].filter(x => !x.closest('[data-testid="stMainMenuList"]'));
-        return o.some(x => ['Light', 'Dark', 'Custom Theme', 'Custom Theme Light'].includes(nom(x))) ? o : null;
-      });
-      const cible = voulu === 'Dark'
-        ? (options.find(o => nom(o) === 'Custom Theme Dark') || options.find(o => nom(o) === 'Dark'))
-        : (options.find(o => nom(o) === 'Custom Theme Light') || options.find(o => nom(o) === 'Custom Theme') ||
-           options.find(o => nom(o) === 'Light'));
-      if (cible) cliquer(cible);
-      await new Promise(r => setTimeout(r, 120));
-      const fermer = fenetre.querySelector('[aria-label="Close"]') || document.querySelector('[role="dialog"] [aria-label="Close"]');
-      if (fermer) fermer.click();
-      else document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true}));
-    } catch (e) { document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', keyCode: 27, bubbles: true})); }
-    fin();
-  })();
-})();
-"""
-
-
 # Streamlit ≥ 1.51 sait exécuter du JavaScript avec st.html ; avant, on passe par un composant (iframe invisible)
 # qui recopie le script dans la page principale.
 _JS_DIRECT = "unsafe_allow_javascript" in inspect.signature(st.html).parameters
@@ -406,40 +339,6 @@ def appliquer() -> None:
     """Injecte la feuille de style et le suivi du thème (une fois par exécution, avant la page)."""
     st.html(CSS)
     _executer_js(_JS_SUIVI)
-
-
-def theme_actif() -> str:
-    """« dark » ou « light » selon le thème affiché dans le navigateur (clair si inconnu)."""
-    try:
-        return "dark" if st.context.theme.type == "dark" else "light"
-    except Exception:
-        return "light"
-
-
-CLAIR, SOMBRE = ":material/light_mode: Clair", ":material/dark_mode: Sombre"
-
-
-def _theme_change() -> None:
-    s = st.session_state
-    if s.ml_theme_choisi is None:                 # clic sur l'option déjà choisie : on la garde sélectionnée
-        s.ml_theme_choisi = s.get("ml_theme_precedent", CLAIR)
-        return
-    s.ml_theme_precedent = s.ml_theme_choisi
-    s.ml_theme_a_appliquer = s.ml_theme_choisi
-
-
-def choix_theme() -> None:
-    """Sélecteur Clair / Sombre (dans la barre latérale). Le choix est gardé dans la session ;
-    le changement est appliqué une fois, au moment où l'utilisateur clique."""
-    s = st.session_state
-    if s.get("ml_theme_choisi") not in (CLAIR, SOMBRE):
-        s.ml_theme_choisi = SOMBRE if theme_actif() == "dark" else CLAIR
-        s.ml_theme_precedent = s.ml_theme_choisi
-    st.segmented_control("Apparence", [CLAIR, SOMBRE], key="ml_theme_choisi", on_change=_theme_change,
-                         width="stretch", label_visibility="collapsed")
-    demande = s.pop("ml_theme_a_appliquer", None)
-    if demande in (CLAIR, SOMBRE):
-        _executer_js(_JS_BASCULE % ("Dark" if demande == SOMBRE else "Light"))
 
 
 def entete(titre: str, sous_titre: str = "", page: str = "accueil", etape: str = "") -> None:

@@ -1,0 +1,233 @@
+% =============================================================================
+%  Rapport du projet de fin de module — Atelier ML
+%  Master IDIA · Programmation avancée pour la data science · 2026/2027
+%  Code source : https://github.com/keitadembafallo/projet_application_web
+%  Compilation : tectonic rapport.tex (ou xelatex, deux passes)
+% =============================================================================
+\documentclass[11pt,a4paper,oneside]{report}
+
+% ------------------------------------------------------------------ langue, polices
+\usepackage{fontspec}
+\usepackage[french]{babel}
+\addto\captionsfrench{\renewcommand{\tablename}{Tableau}}
+\usepackage[autostyle]{csquotes}
+\usepackage{amsmath,amssymb}
+
+% ------------------------------------------------------------------ mise en page
+\usepackage[top=2.3cm,bottom=2.3cm,left=2.3cm,right=2.2cm,headheight=14pt]{geometry}
+\usepackage{setspace}
+\setstretch{1.1}
+\setlength{\parskip}{0.4em}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\setlist{itemsep=0.15em,topsep=0.3em}
+
+% ------------------------------------------------------------------ tableaux, figures
+\usepackage{graphicx}
+\usepackage[export]{adjustbox}
+\usepackage{booktabs,tabularx,multirow,array,makecell}
+\usepackage{float}
+\usepackage{caption,subcaption}
+\captionsetup{font=small,labelfont=bf,labelsep=period,margin=0.5cm}
+\captionsetup[table]{position=top,skip=4pt}
+\usepackage[table]{xcolor}
+% Palette sobre : encre presque noire, gris pour le secondaire, un bleu ardoise discret pour les liens.
+\definecolor{encre}{HTML}{111827}
+\definecolor{ardoise}{HTML}{334155}
+\definecolor{lien}{HTML}{1D4ED8}
+\definecolor{gris}{HTML}{6B7280}
+\definecolor{grisclair}{HTML}{E5E7EB}
+\definecolor{fondcode}{HTML}{F8FAFC}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% ------------------------------------------------------------------ dessins
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,shapes.misc,calc,fit,backgrounds}
+\usepackage[most]{tcolorbox}
+
+% ------------------------------------------------------------------ code
+\usepackage{listings}
+\lstdefinestyle{python}{
+  language=Python, basicstyle=\ttfamily\small, keywordstyle=\color{encre}\bfseries,
+  commentstyle=\color{gris}\itshape, stringstyle=\color{ardoise}, numbers=left, numberstyle=\tiny\color{gris},
+  frame=single, rulecolor=\color{grisclair}, backgroundcolor=\color{fondcode}, breaklines=true,
+  showstringspaces=false, columns=fullflexible, xleftmargin=1.5em, framexleftmargin=1.5em, upquote=true}
+\lstdefinestyle{console}{basicstyle=\ttfamily\small, frame=single, rulecolor=\color{grisclair},
+  backgroundcolor=\color{fondcode}, columns=fullflexible, breaklines=true}
+\renewcommand{\lstlistingname}{Listing}
+
+% ------------------------------------------------------------------ algorithmes
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
+\floatname{algorithm}{Algorithme}
+\algrenewcommand\algorithmicrequire{\textbf{Entrée :}}
+\algrenewcommand\algorithmicensure{\textbf{Sortie :}}
+\algrenewcommand\algorithmicif{\textbf{si}}
+\algrenewcommand\algorithmicthen{\textbf{alors}}
+\algrenewcommand\algorithmicelse{\textbf{sinon}}
+\algrenewcommand\algorithmicfor{\textbf{pour}}
+\algrenewcommand\algorithmicforall{\textbf{pour tout}}
+\algrenewcommand\algorithmicdo{\textbf{faire}}
+\algrenewcommand\algorithmicwhile{\textbf{tant que}}
+\algrenewcommand\algorithmicreturn{\textbf{renvoyer}}
+
+% ------------------------------------------------------------------ encadrés
+% Encadrés sobres : un simple filet gris à gauche, titre en gras dans le texte, pas de fond ni de couleur.
+\tcbset{sobre/.style={enhanced,blank,breakable,borderline west={1.2pt}{0pt}{gris!70},left=12pt,right=0pt,
+  top=2pt,bottom=2pt,before skip=8pt,after skip=8pt,fonttitle=\bfseries,coltitle=encre,
+  attach title to upper={\par\smallskip}}}
+\newtcolorbox{encadre}[1][]{sobre,#1}
+\newtcolorbox{remarque}[1][]{sobre,#1}
+
+% ------------------------------------------------------------------ tableaux bilans
+% \begin{bilan}{légende}{étiquette} Élément & Constat & Interprétation \\ ... \end{bilan}
+\usepackage{environ}
+\NewEnviron{bilan}[2]{%
+  \begin{table}[H]\centering\caption{#1}\label{#2}\small\renewcommand{\arraystretch}{1.3}%
+  \begin{tabularx}{\linewidth}{@{}L{3.1cm} L{4.6cm} Y@{}}\toprule
+  \textbf{Élément} & \textbf{Constat} & \textbf{Interprétation} \\\midrule
+  \BODY\bottomrule\end{tabularx}\end{table}}
+
+% ------------------------------------------------------------------ titres
+% Titres de chapitre sobres : « Chapitre n » en petites capitales grises, le titre en dessous, un filet fin.
+\titleformat{\chapter}[display]
+  {\normalfont\color{encre}}
+  {\normalsize\scshape\color{gris}\chaptertitlename~\thechapter}
+  {4pt}
+  {\LARGE\bfseries\raggedright}
+  [\vspace{4pt}{\color{grisclair}\titlerule[0.6pt]}]
+\titleformat{name=\chapter,numberless}[display]
+  {\normalfont\color{encre}}{}{0pt}{\LARGE\bfseries\raggedright}[\vspace{4pt}{\color{grisclair}\titlerule[0.6pt]}]
+\titlespacing*{\chapter}{0pt}{-30pt}{18pt}
+\titleformat{\section}{\normalfont\Large\bfseries\color{encre}}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\normalfont\large\bfseries\color{ardoise}}{\thesubsection}{0.8em}{}
+\titlespacing*{\section}{0pt}{12pt plus 3pt minus 2pt}{5pt plus 2pt}
+\titlespacing*{\subsection}{0pt}{9pt plus 2pt minus 2pt}{4pt plus 1pt}
+\usepackage{needspace,etoolbox}
+\renewcommand{\topfraction}{0.9}\renewcommand{\bottomfraction}{0.8}\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.75}\setcounter{totalnumber}{4}\setcounter{topnumber}{3}
+\pretocmd{\section}{\Needspace{7\baselineskip}}{}{}
+\pretocmd{\subsection}{\Needspace{5\baselineskip}}{}{}
+\setcounter{secnumdepth}{2}
+\setcounter{tocdepth}{1}
+
+% ------------------------------------------------------------------ en-têtes et pieds de page
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\chaptermark}[1]{\markboth{\chaptername~\thechapter.~#1}{}}
+\fancyhead[L]{\small\color{gris}\nouppercase{\leftmark}}
+\fancyhead[R]{\small\color{gris}Atelier ML}
+\fancyfoot[L]{\small\color{gris}Master IDIA · Programmation avancée pour la data science}
+\fancyfoot[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+\renewcommand{\headrule}{{\color{grisclair}\hrule height\headrulewidth width\headwidth}}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[R]{\small\thepage}\fancyfoot[L]{\small\color{gris}Master IDIA · Programmation avancée pour la data science}
+  \renewcommand{\headrulewidth}{0pt}}
+
+% ------------------------------------------------------------------ liens
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=encre,urlcolor=lien,citecolor=encre,
+  pdftitle={Atelier ML — Rapport de projet},
+  pdfauthor={Marwa Daoudi, Kephas Joris Ganhoume, Demba Fallo Keita, Sara Ziani},
+  pdfsubject={Projet de fin de module — Programmation avancée pour la data science}}
+\usepackage{bookmark}
+
+% ------------------------------------------------------------------ raccourcis
+\newcommand{\appli}{\textsc{Atelier ML}}
+\newcommand{\depot}{\url{https://github.com/keitadembafallo/projet_application_web}}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\fichier}[1]{\texttt{\small #1}}
+% Captures d'écran : barre latérale et marges blanches retirées (dossier figures/rognees),
+% à la même échelle que l'écran d'origine (environ 0,07 mm par pixel).
+\newcommand{\ecran}[3][0.68]{%
+  \begin{figure}[!htbp]\centering
+  \fcolorbox{grisclair}{white}{\includegraphics[width=#1\linewidth,height=10.4cm,keepaspectratio]{figures/rognees/#2}}
+  \caption{#3}\label{fig:#2}\end{figure}}
+% Capture d'écran complète (barre latérale comprise).
+\newcommand{\ecranplein}[3][0.88]{%
+  \begin{figure}[!htbp]\centering
+  \fcolorbox{grisclair}{white}{\includegraphics[width=#1\linewidth]{figures/rognees/#2}}
+  \caption{#3}\label{fig:#2}\end{figure}}
+
+\graphicspath{{./}}
+\makeatletter\def\tabinput#1{\@@input #1 }\makeatother
+\setlength{\emergencystretch}{3em}
+
+% =============================================================================
+\begin{document}
+
+\pagenumbering{alph}
+\input{chapitres/00_garde}
+\pagenumbering{roman}
+
+\chapter*{Remerciements}
+\addcontentsline{toc}{chapter}{Remerciements}
+\input{chapitres/00_remerciements}
+
+\vspace{1cm}
+\noindent{\color{encre}\LARGE\bfseries Liste des abréviations}\par\vspace{4pt}
+\noindent{\color{grisclair}\rule{\linewidth}{0.6pt}}
+\addcontentsline{toc}{chapter}{Liste des abréviations}
+\input{chapitres/00_abreviations}
+
+\chapter*{Résumé}
+\addcontentsline{toc}{chapter}{Résumé / Abstract}
+\input{chapitres/00_resume}
+
+{\setstretch{1.0}\setlength{\parskip}{0pt}\tableofcontents}
+
+\cleardoublepage
+\pagenumbering{arabic}
+
+\chapter*{Introduction générale}
+\addcontentsline{toc}{chapter}{Introduction générale}
+\markboth{Introduction générale}{}
+\input{chapitres/01_introduction}
+
+\chapter{Contexte, cahier des charges et démarche}
+\label{chap:contexte}
+\input{chapitres/02_contexte}
+
+\chapter{Conception et architecture de l'application}
+\label{chap:architecture}
+\input{chapitres/03_architecture}
+
+\chapter{Acquisition, exploration et préparation des données}
+\label{chap:donnees}
+\input{chapitres/04_donnees}
+
+\chapter{Algorithmes d'apprentissage automatique}
+\label{chap:algorithmes}
+\input{chapitres/05_algorithmes}
+
+\chapter{Validation, interprétation et visualisation des résultats}
+\label{chap:validation}
+\input{chapitres/06_validation}
+
+\chapter{Présentation de l'application}
+\label{chap:application}
+\input{chapitres/07_application}
+
+\chapter{Résultats expérimentaux}
+\label{chap:resultats}
+\input{chapitres/08_resultats}
+
+\chapter{Export, documentation et qualité logicielle}
+\label{chap:qualite}
+\input{chapitres/09_qualite}
+
+\chapter*{Conclusion générale et perspectives}
+\addcontentsline{toc}{chapter}{Conclusion générale et perspectives}
+\markboth{Conclusion générale et perspectives}{}
+\input{chapitres/10_conclusion}
+
+\input{chapitres/11_bibliographie}
+
+\appendix
+\renewcommand{\chaptername}{Annexe}
+\input{chapitres/12_annexes}
+
+\end{document}

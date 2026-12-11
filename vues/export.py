@@ -52,13 +52,23 @@ if paquet["encodeur"] is not None:               # classification : retrouver le
 print(predictions)''', language="python")
     st.caption("Un fichier .joblib exécute du code Python à l'ouverture : n'ouvrez que des modèles dont vous connaissez l'origine.")
 
-st.write("**Figures** — fichiers HTML interactifs, lisibles dans tout navigateur, même sans Internet.")
-st.caption("Pour enregistrer un graphique en image, survolez-le et cliquez sur l'icône d'appareil photo (PNG).")
 figures = graphiques.figures_resultat(r)
+with st.spinner("Préparation de l'export en image…"):
+    en_image = export.images_disponibles()
+if en_image:
+    st.write("**Figures** — images PNG sur fond blanc, en haute résolution, prêtes à insérer dans un rapport.")
+else:
+    st.write("**Figures** — fichiers HTML interactifs, lisibles dans tout navigateur, même sans Internet.")
+    st.caption("L'export en image demande le paquet kaleido (pip install kaleido) et Google Chrome. En attendant, "
+               "survolez un graphique et cliquez sur l'icône d'appareil photo pour l'enregistrer en PNG.")
 colonnes = st.columns(4)
 for i, (titre, fig) in enumerate(figures.items()):
-    colonnes[i % 4].download_button(titre, export.figure_en_html(fig), f"{fichier}_{export.nom_fichier(titre)}.html", "text/html",
-                                    icon=":material/image:", width="stretch", key=f"fig_{titre}")
+    nom_figure = f"{fichier}_{export.nom_fichier(titre)}"
+    if en_image:   # l'image n'est fabriquée qu'au clic
+        contenu, nom_figure, type_mime = (lambda fig=fig: export.figure_en_png(fig)), f"{nom_figure}.png", "image/png"
+    else:
+        contenu, nom_figure, type_mime = export.figure_en_html(fig), f"{nom_figure}.html", "text/html"
+    colonnes[i % 4].download_button(titre, contenu, nom_figure, type_mime, icon=":material/image:", width="stretch", key=f"fig_{titre}")
 
 st.subheader("Tout exporter")
 st.write("Une archive ZIP avec les données préparées, le comparatif, le rapport de session et, pour chaque modèle : "
